@@ -12,7 +12,7 @@ Run these from the repository root. `./scripts/dev.sh test` must pass before eac
 | `./scripts/dev.sh build` | Builds the desktop executable with the committed `Cargo.lock` |
 | `./scripts/dev.sh test` | Runs unit tests, glyph coverage and scripted screen flows without a display |
 | `./scripts/dev.sh package` | Writes the `.gzl` packages declared in `gizlet.toml` to `dist/` |
-| `node --test web/` | Tests the share page against `web/fixture.txt` |
+| `node --test web/fink.test.mjs` | Tests the share page against `web/fixture.txt` |
 
 Run `cargo fmt` and `cargo clippy` before committing. After changing anything drawn, render the affected scenes with `FINK_CAPTURE` and look at them.
 

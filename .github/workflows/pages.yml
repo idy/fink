@@ -22,7 +22,7 @@ jobs:
         with:
           lfs: true
           persist-credentials: false
-      - run: node --test web/
+      - run: node --test web/fink.test.mjs
       - name: Stage the page
         run: |
           mkdir _site

@@ -91,7 +91,7 @@ Node.js 20 or newer for the web page's tests.
 | `./scripts/dev.sh build` | Builds the desktop executable |
 | `./scripts/dev.sh test` | Runs the unit tests, glyph coverage and scripted screen flows |
 | `./scripts/dev.sh package [TARGET...]` | Writes `.gzl` packages to `dist/`: the Gizlet OS package by default, or the named desktop targets. Set `PYTHON` if `python3` is older than 3.11 |
-| `node --test web/` | Tests the web page's link parser and formula against the same fixture |
+| `node --test web/fink.test.mjs` | Tests the web page's link parser and formula against the same fixture |
 
 Install a package on a handheld with `gizlet install dist/<file>.gzl`. Preview
 the web page with `python3 -m http.server --directory web`.

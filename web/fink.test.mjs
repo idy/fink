@@ -1,4 +1,4 @@
-// node --test web/: the page reads links and writes the formula exactly as
+// node --test web/fink.test.mjs: the page reads links and writes the formula exactly as
 // the handheld does (see src/share.rs, which checks the same fixture).
 import { test } from "node:test";
 import assert from "node:assert/strict";
