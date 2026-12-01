@@ -1,9 +1,9 @@
 id = "io.github.idy.fink"
 name = "fInk"
-version = "0.1.0"
+version = "0.1.1"
 kind = "app"
 category = "app"
-subcategories = ["education"]
+subcategories = ["learning"]
 description = "Draw one closed outline and watch a chain of Fourier circles redraw it as one formula, z(t) = Σ r·e^(i(kt + φ)). Change the number of terms, read the formula as it grows, and share a QR code that replays the curve on a phone."
 color = "#C7402D"
 license = "MIT"
