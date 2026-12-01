@@ -1,0 +1,28 @@
+[package]
+name = "fink"
+description = "fInk · 一笔成式: draw one closed stroke and watch two chains of Fourier circles redraw it, for Gizlet handhelds and desktops."
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.88"
+publish = false
+
+[[bin]]
+name = "fink"
+path = "src/main.rs"
+
+[features]
+# Gizlet OS: link Gizlet runtime 1's libraylib.so.600 (DRM, OpenGL ES)
+# instead of letting raylib-sys build a desktop raylib. See build.rs.
+gizlet-os = ["raylib-sys/nobuild"]
+
+[dependencies]
+qrcodegen = "1.8"
+raylib-sys = "6.0"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[profile.release]
+lto = "thin"
+strip = true

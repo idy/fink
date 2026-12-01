@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>fInk · 一笔成式</title>
+<meta name="description" content="Replay a curve drawn in fInk on a Gizlet handheld and copy its Fourier formula z(t).">
+<link rel="icon" href="icon.png">
+<style>
+  :root {
+    --paper: #f4ede0; --card: #fbf7ef; --grid: #e6dccb; --ink: #23201c; --soft: #7a7166;
+    --vermilion: #c7402d; --indigo: #2d5b8a;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font: 16px/1.5 system-ui, -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 18px 16px 40px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  h1 { margin: 0; font: 600 30px/1.2 "LXGW WenKai", "Kaiti SC", "STKaiti", KaiTi, serif; }
+  .brand { color: var(--soft); font-size: 14px; text-decoration: none; white-space: nowrap; }
+  .brand b { color: var(--ink); font-weight: 600; }
+  .note { color: var(--soft); font-size: 14px; margin: 4px 0 12px; }
+  .stage { background: var(--card); border-radius: 16px; box-shadow: 0 3px 0 rgba(35,32,28,.08); overflow: hidden; }
+  canvas { display: block; width: 100%; aspect-ratio: 4 / 3; touch-action: manipulation; }
+  @media (max-width: 600px) { canvas { aspect-ratio: 1; } }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 14px; border-top: 1px solid var(--grid); }
+  .controls label { display: flex; align-items: center; gap: 8px; flex: 1 1 240px; font-size: 14px; }
+  input[type=range] { flex: 1; accent-color: var(--vermilion); }
+  button {
+    font: inherit; font-size: 14px; border: 1.5px solid var(--ink); background: var(--card); color: var(--ink);
+    border-radius: 999px; padding: 6px 14px; cursor: pointer;
+  }
+  button.primary { background: var(--ink); color: var(--paper); }
+  .formula { margin-top: 14px; background: var(--card); border-radius: 14px; padding: 12px 14px; }
+  .formula h2 { display: flex; justify-content: space-between; align-items: center; margin: 0 0 6px; font-size: 16px; }
+  .formula h2 span { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  .formula h2 span { color: var(--indigo); }
+  .terms { font: 14px/1.8 ui-monospace, "SF Mono", Menlo, monospace; word-break: break-word; }
+  .terms i { font-style: normal; white-space: nowrap; }
+  .terms sup { font-size: 0.72em; }
+  .terms i.new { background: rgba(199,64,45,.14); border-radius: 4px; }
+  .copied { color: var(--indigo); font-size: 13px; min-height: 1.4em; margin: 8px 2px 0; }
+  footer { margin-top: 22px; color: var(--soft); font-size: 13px; }
+  footer a { color: var(--indigo); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="name">fInk</h1>
+    <a class="brand" href="https://gizlet.io/github.com/idy/fink"><b>fInk</b> · 一笔成式</a>
+  </header>
+  <p class="note" id="note"></p>
+  <div class="stage">
+    <canvas id="machine" width="640" height="480"></canvas>
+    <div class="controls">
+      <label><span id="termsLabel"></span><input id="terms" type="range" min="1" max="1" value="1"><b id="termsValue"></b></label>
+      <button id="play" type="button"></button>
+      <button id="copy" class="primary" type="button"></button>
+    </div>
+  </div>
+  <section class="formula">
+    <h2><span>z(t) =</span></h2>
+    <div class="terms" id="zTerms"></div>
+  </section>
+  <p class="copied" id="copied" aria-live="polite"></p>
+  <footer id="footer"></footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

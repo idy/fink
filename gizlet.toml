@@ -1,0 +1,94 @@
+id = "io.github.idy.fink"
+name = "fInk"
+version = "0.1.0"
+kind = "app"
+category = "app"
+subcategories = ["education"]
+description = "Draw one closed outline and watch a chain of Fourier circles redraw it as one formula, z(t) = Σ r·e^(i(kt + φ)). Change the number of terms, read the formula as it grows, and share a QR code that replays the curve on a phone."
+color = "#C7402D"
+license = "MIT"
+runtime = 1
+icon = "store/icon.png"
+cover = "store/cover.png"
+screenshots = [
+    "docs/screenshots/plot.png",
+    "docs/screenshots/library.png",
+    "docs/screenshots/draw.png",
+    "docs/screenshots/name.png",
+    "docs/screenshots/outline.png",
+    "docs/screenshots/share.png",
+    "docs/screenshots/mine.png",
+]
+
+[names]
+zh-CN = "一笔成式"
+
+[descriptions]
+zh-CN = "一笔画出闭合轮廓，看一串傅里叶圆把它重新画出来，写成一个公式 z(t) = Σ r·e^(i(kt + φ))。调整项数、看公式逐项展开，再生成二维码，用手机扫码回放同一条曲线。"
+
+[links]
+website = "https://idy.github.io/fink/"
+
+[about]
+en = "store/about.en.md"
+zh-CN = "store/about.zh-CN.md"
+
+[[controls]]
+button = "dpad"
+action = "Choose, change terms, scroll, nudge the pen; stick draws"
+actions = { zh-CN = "选择、调整项数、滚动公式、微调笔尖；左摇杆描线" }
+
+[[controls]]
+button = "a"
+action = "Open; pen down and finish; pause or play"
+actions = { zh-CN = "打开；落笔与收笔；暂停或播放" }
+
+[[controls]]
+button = "b"
+action = "Back, discard the stroke, or erase a letter"
+actions = { zh-CN = "返回、放弃这一笔或删字" }
+
+[[controls]]
+button = "x"
+action = "Show the original outline; delete a drawing"
+actions = { zh-CN = "显示原稿；删除手绘" }
+
+[[controls]]
+button = "y"
+action = "Share as a QR code"
+actions = { zh-CN = "生成分享二维码" }
+
+[[controls]]
+button = "l"
+action = "Switch tabs; slower"
+actions = { zh-CN = "切换分类；放慢" }
+
+[[controls]]
+button = "r"
+action = "Switch tabs; faster"
+actions = { zh-CN = "切换分类；加快" }
+
+[[controls]]
+button = "start"
+action = "Finish naming a drawing"
+actions = { zh-CN = "完成命名" }
+
+[[packages]]
+target = "aarch64-unknown-linux-gnu"
+tier = "lite"
+entry = "bin/fink"
+
+[[packages]]
+target = "x86_64-pc-windows-msvc"
+tier = "full"
+entry = "bin/fink.exe"
+
+[[packages]]
+target = "aarch64-apple-darwin"
+tier = "full"
+entry = "bin/fink"
+
+[[packages]]
+target = "x86_64-apple-darwin"
+tier = "full"
+entry = "bin/fink"
