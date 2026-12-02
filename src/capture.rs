@@ -10,11 +10,42 @@ use crate::name::Namer;
 use crate::pen::Pen;
 use crate::plot::{Plot, Source};
 use crate::shapes::PRESETS;
-use crate::text::{Align, Fonts};
+use crate::text::{Align, Fonts, BODY, KEY, SMALL};
 use std::f32::consts::TAU;
 
-pub const SCENES: &[&str] =
-    &["library", "mine", "draw", "name", "plot", "plot-few", "outline", "formula", "share", "delete", "cover", "icon"];
+pub const SCENES: &[&str] = &[
+    "library",
+    "mine",
+    "draw",
+    "name",
+    "plot",
+    "plot-few",
+    "outline",
+    "formula",
+    "share",
+    "delete",
+    "type-sample",
+    "cover",
+    "icon",
+];
+
+pub fn draw_type_sample(fonts: &Fonts) {
+    fill(rect(0.0, 0.0, W, H), PAPER);
+    let left = 48.0;
+    let name = format!("{} · {}", tr(Lang::Zh, T::Cat), tr(Lang::En, T::Cat));
+    let note = format!("{} ×2 · {}", tr(Lang::Zh, T::Speed), crate::i18n::fill(Lang::En, T::TermsShort, 30));
+    fonts.brush(&name, left, 92.0, 30.0, INK, Align::Left);
+    fonts.draw(&note, left, 144.0, BODY, INK_SOFT, Align::Left);
+    let middle = 224.0;
+    let mut pen = left;
+    for (base, upper, lower) in [("z(t) = Σ", "N", "k=1"), (" r", "", "k"), (" e", "i(kt − φ)", "")] {
+        fonts.draw(base, pen, middle, KEY, INK, Align::Left);
+        pen += fonts.width(base, KEY) + 1.0;
+        fonts.draw(upper, pen, middle - KEY * 0.4, SMALL, INDIGO, Align::Left);
+        fonts.draw(lower, pen, middle + KEY * 0.4, SMALL, INDIGO, Align::Left);
+        pen += fonts.width(upper, SMALL).max(fonts.width(lower, SMALL));
+    }
+}
 
 fn idle(app: &mut App, seconds: f32) {
     for _ in 0..(seconds * 60.0) as usize {

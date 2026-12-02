@@ -60,7 +60,6 @@ for target in "$@"; do
     cp "target/$target/release/$exe" "$out/bin/$exe"
     cp LICENSE "$out/licenses/fink-MIT.txt"
     cp third_party/little-prince-LICENSE.txt "$out/licenses/little-prince-MIT.txt"
-    cp assets/fonts/AtkinsonHyperlegible-OFL.txt "$out/licenses/atkinson-hyperlegible-OFL.txt"
     cp assets/fonts/LXGWWenKai-OFL.txt "$out/licenses/fink-kai-lxgw-wenkai-OFL.txt"
     "$PYTHON" scripts/pack.py "$out" "$target"
 done

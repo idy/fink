@@ -120,8 +120,9 @@ fn main() {
         "icon" if captured => (240.0, 240.0),
         _ => (gfx::W, gfx::H),
     };
-    let zoom = view(canvas_w, canvas_h).1.max(1.0);
-    let fonts = text::Fonts::new(zoom, captured && scene == "cover");
+    let cover = captured && scene == "cover";
+    let mut zoom = view(canvas_w, canvas_h).1.max(1.0);
+    let mut fonts = text::Fonts::new(zoom, cover);
     let mut controls = input::Controls::new();
     let lang = i18n::Lang::from_env();
     let scripted = captured || profile_frames.is_some();
@@ -140,6 +141,11 @@ fn main() {
         let now = unsafe { ffi::GetTime() } - start;
         controls.poll(dt, now);
         let (offset, k) = view(canvas_w, canvas_h);
+        if k.max(1.0) != zoom {
+            zoom = k.max(1.0);
+            fonts = text::Fonts::new(zoom, cover);
+        }
+        fonts.begin_frame();
         if !captured {
             let mut input = controls.input();
             if !KMS {
@@ -168,6 +174,7 @@ fn main() {
         match scene.as_str() {
             "cover" if captured => capture::draw_cover(&fonts, canvas_w),
             "icon" if captured => capture::draw_icon(),
+            "type-sample" if captured => capture::draw_type_sample(&fonts),
             _ => app.draw(&fonts, controls.swap_ab()),
         }
         unsafe {
@@ -204,6 +211,7 @@ fn main() {
         app.flush();
     }
     drop(app);
+    drop(fonts);
     unsafe {
         if let Some(batch) = device_batch {
             ffi::rlSetRenderBatchActive(std::ptr::null_mut());

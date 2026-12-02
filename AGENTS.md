@@ -29,7 +29,7 @@ Run `cargo fmt` and `cargo clippy` before committing. After changing anything dr
 
 - The share link format (`?v=1&n=…&z=…`) is read by phones long after a release. Keep old links working; change `v` only with a parser for the old version.
 - `src/share.rs` and `web/fink.js` must agree. Change both together and keep `web/fixture.txt` as their shared test.
-- Every string lives in `src/i18n.rs` in both languages. The glyph test fails when a character is missing from both fonts; rebuild the subset with `scripts/subset-font.py`.
+- Every string lives in `src/i18n.rs` in both languages. Measure and draw interface text with rayui. Keep Fink Kai for work names and handwritten headings. Rebuild its subset with `scripts/subset-font.py` if the glyph test fails.
 - Keep screens testable without a window: they update from `Input` and `Lang` only.
 
 Started with [gizlet/skill](https://github.com/gizlet/skill) at bde200510b30d19e2c28f74697e6511548041432. Use its migration guide to adopt newer conventions.

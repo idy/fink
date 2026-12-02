@@ -66,6 +66,11 @@ against `web/fixture.txt`.
 Gizlet OS handhelds (R36S, 640×480), Windows x64, and macOS on Apple silicon
 and Intel. The app draws a 640×480 canvas and scales it to any window.
 
+Interface text, button labels, numbers and formulas use rayui v0.1.1.
+On Gizlet OS it reads Gizlet Sans from `GIZLET_FONT_DIR`. On desktops and
+older Runtimes it uses rayui's bundled fonts when the Runtime pair is
+unavailable. Work names and handwritten headings use Fink Kai in both languages.
+
 ## Develop
 
 Toolchain: Rust 1.88 or newer (developed with 1.100), CMake and libclang for
@@ -106,9 +111,12 @@ FINK_CAPTURE=shot.png FINK_SCENE=plot ./target/debug/fink
 ```
 
 Scenes are `library`, `mine`, `delete`, `draw`, `name`, `plot`, `plot-few`,
-`outline`, `formula`, `share`, `cover` (1920×1080) and `icon` (1024×1024);
-the others capture at 1280×960. `scripts/store-art.sh` regenerates every
-image in `store/` and `docs/screenshots/`. After adding text, run
+`outline`, `formula`, `share`, `type-sample` (mixed text and formula indices),
+`cover` (1920×1080) and `icon` (1024×1024);
+the others capture at 1280×960. `scripts/store-art.sh` regenerates the
+1280×720 Store cover, icon and 640×480 screenshots. Set `FINK_WINDOW=640x480` to
+inspect native handheld sizing, and set or unset `GIZLET_FONT_DIR` to
+compare Runtime and fallback text. After adding text, run
 `scripts/subset-font.py` on LXGW WenKai Medium to rebuild the Chinese font
 subset.
 
@@ -134,6 +142,6 @@ subset.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Fonts are under the SIL Open Font License, and
+MIT, see [LICENSE](LICENSE). Bundled fonts use the SIL Open Font License or Apache 2.0, and
 some input and packaging code comes from The Little Prince (MIT); see
 [ASSETS.md](ASSETS.md).
