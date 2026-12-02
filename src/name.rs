@@ -6,7 +6,7 @@ use crate::gfx::*;
 use crate::i18n::T;
 use crate::input::Input;
 use crate::share::NAME_MAX;
-use crate::text::Align;
+use crate::text::{Align, BODY, KEY, SMALL};
 use crate::ui::{self, Btn, Ctx};
 
 const ROWS: [&str; 4] = ["1234567890", "QWERTYUIOP", "ASDFGHJKL-", "ZXCVBNM.'!"];
@@ -130,13 +130,13 @@ impl Namer {
         fill(rect(0.0, 0.0, W, H), PAPER);
         ui::top_bar(ctx, ctx.tr(T::NameTitle), "");
         let card = rect(24.0, 48.0, 592.0, 150.0);
-        panel(card, 12.0, CARD);
+        panel(card, ROUND_CARD, CARD);
         let (px, py) = (card.x + 76.0, card.y + 75.0);
         let pts: Vec<_> = self.preview.iter().map(|p| v(px + p.0 * 0.6, py - p.1 * 0.6)).collect();
         polygon(&pts, 2.0, VERMILION);
         let field = rect(card.x + 160.0, card.y + 45.0, 410.0, 60.0);
-        rounded(field, 8.0, PAPER);
-        rounded_outline(field, 8.0, 2.0, if self.fresh { GOLD } else { INK });
+        rounded(field, 12.0, PAPER);
+        rounded_outline(field, 12.0, 2.0, if self.fresh { GOLD } else { INK });
         let shown = if self.text.is_empty() { " " } else { self.text.as_str() };
         let tw = ctx.fonts.brush_width(shown, 30.0);
         let (tx, ty) = (field.x + 16.0, field.y + field.height / 2.0);
@@ -152,8 +152,8 @@ impl Namer {
         ctx.fonts.draw(
             &count,
             field.x + field.width - 10.0,
-            field.y + field.height + 14.0,
-            12.0,
+            field.y + field.height + 16.0,
+            SMALL,
             INK_SOFT,
             Align::Right,
         );
@@ -174,17 +174,17 @@ impl Namer {
                 } else {
                     CARD
                 };
-                panel(r, 7.0, bg);
+                panel(r, 9.0, bg);
                 let fg = if on { PAPER } else { INK };
                 let (cx, cy) = (r.x + r.width / 2.0, r.y + r.height / 2.0);
                 if let Some(c) = self.key(row, col) {
-                    ctx.fonts.draw(&c.to_string(), cx, cy, 20.0, fg, Align::Center);
+                    ctx.fonts.draw(&c.to_string(), cx, cy, KEY, fg, Align::Center);
                 } else if let Some(&special_key) = SPECIAL.get(col) {
                     let mut label = ctx.tr(special_key).to_string();
                     if special_key == T::Shift {
                         label = format!("{label} {}", if self.lower { "a" } else { "A" });
                     }
-                    ctx.fonts.draw(&label, cx, cy, 15.0, fg, Align::Center);
+                    ctx.fonts.draw(&label, cx, cy, BODY, fg, Align::Center);
                 }
             }
         }

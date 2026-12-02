@@ -25,7 +25,7 @@ turning circles can draw a cat.
   name it. The stroke, the coefficients and the chosen number of terms are
   saved.
 - **One chain, one formula:** up to 60 terms with |k| ≤ 40, ordered by size;
-  the formula panel highlights the newest term.
+  Select opens the formula full screen and highlights the newest term.
 - **Share by QR code:** the link carries the shown terms, and
   [idy.github.io/fink](https://idy.github.io/fink/) replays the curve on a
   phone and copies the formula.
@@ -34,13 +34,14 @@ turning circles can draw a cat.
 
 | Handheld | Keyboard | Does |
 | --- | --- | --- |
-| D-pad | Arrows, WASD | Choose; change the number of terms (left/right) and scroll the formula (up/down); nudge the pen while drawing |
+| D-pad | Arrows, WASD | Choose; change the number of terms (left/right); scroll the formula (up/down); nudge the pen while drawing |
 | Left stick | | Draw |
 | A | Space, Enter, K | Open; pen down and finish; pause or play |
 | B | Backspace, Esc, J | Back, discard the stroke, or erase a letter |
 | X | I | Show the original outline; delete a drawing |
 | Y | U | Share as a QR code |
 | L / R | Q / E | Switch tabs; slower / faster |
+| Select | Tab | Show or hide the formula |
 | Start | P | Finish naming a drawing |
 | FN | | Back to the Gizlet Launcher |
 
@@ -105,9 +106,9 @@ FINK_CAPTURE=shot.png FINK_SCENE=plot ./target/debug/fink
 ```
 
 Scenes are `library`, `mine`, `delete`, `draw`, `name`, `plot`, `plot-few`,
-`outline`, `share`, `cover` (1920×1080) and `icon` (1024×1024); the others
-capture at 1280×960. `scripts/store-art.sh` regenerates every image in
-`store/` and `docs/screenshots/`. After adding text, run
+`outline`, `formula`, `share`, `cover` (1920×1080) and `icon` (1024×1024);
+the others capture at 1280×960. `scripts/store-art.sh` regenerates every
+image in `store/` and `docs/screenshots/`. After adding text, run
 `scripts/subset-font.py` on LXGW WenKai Medium to rebuild the Chinese font
 subset.
 
@@ -116,7 +117,7 @@ subset.
 | Path | Contents |
 | --- | --- |
 | `src/fourier.rs` | Resampling, the complex Fourier transform, terms and the chain |
-| `src/plot.rs` | The drawing machine and the formula panel |
+| `src/plot.rs` | The drawing machine and the formula sheet |
 | `src/pen.rs` | The drawing board |
 | `src/name.rs` | The on-screen keyboard for names |
 | `src/app.rs` | The library, screen flow, share and delete cards |

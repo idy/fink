@@ -13,8 +13,9 @@ of turning circles then draws it again in front of you.
 - **The last tip is the pen.** One turn of t traces the whole outline.
 
 Press left and right to add or remove terms. One term gives a circle, a
-handful a rough sketch, a few dozen a close copy. The curve, the circles and
-the formula panel change together, and the newest term is highlighted.
+handful a rough sketch, a few dozen a close copy. The curve and the circles
+change together; press Select to read the whole formula full screen, with
+the newest term highlighted.
 
 ## Your library
 
