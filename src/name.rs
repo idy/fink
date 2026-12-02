@@ -179,9 +179,9 @@ impl Namer {
                 let (cx, cy) = (r.x + r.width / 2.0, r.y + r.height / 2.0);
                 if let Some(c) = self.key(row, col) {
                     ctx.fonts.draw(&c.to_string(), cx, cy, 20.0, fg, Align::Center);
-                } else {
-                    let mut label = ctx.tr(SPECIAL[col]).to_string();
-                    if SPECIAL[col] == T::Shift {
+                } else if let Some(&special_key) = SPECIAL.get(col) {
+                    let mut label = ctx.tr(special_key).to_string();
+                    if special_key == T::Shift {
                         label = format!("{label} {}", if self.lower { "a" } else { "A" });
                     }
                     ctx.fonts.draw(&label, cx, cy, 15.0, fg, Align::Center);
