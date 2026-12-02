@@ -13,8 +13,18 @@ use std::ffi::CString;
 pub const LATIN: &[u8] = include_bytes!("../assets/fonts/AtkinsonHyperlegible-Regular.ttf");
 pub const CJK: &[u8] = include_bytes!("../assets/fonts/FinkKai-Medium.ttf");
 
-/// Font sizes in canvas pixels that get their own atlas.
-const SIZES: [f32; 7] = [10.0, 12.0, 13.0, 15.0, 17.0, 20.0, 24.0];
+/// The type scale in canvas pixels. A canvas pixel on the R36S's 3.5-inch
+/// 640×480 panel is about 0.11 mm, so anything the player has to read is
+/// at least `BODY`; `SMALL` is for exponents, counters, short labels and
+/// the letters inside button badges.
+pub const SMALL: f32 = 14.0;
+pub const BODY: f32 = 16.0;
+pub const LARGE: f32 = 18.0;
+pub const KEY: f32 = 20.0;
+
+/// Font sizes in canvas pixels that get their own atlas: the type scale, so
+/// every size is drawn without resampling on the handheld.
+const SIZES: [f32; 4] = [SMALL, BODY, LARGE, KEY];
 /// Sizes of the brush face, for titles and names.
 const BRUSH_SIZES: [f32; 4] = [17.0, 22.0, 30.0, 48.0];
 const PADDING: i32 = 2;

@@ -7,7 +7,6 @@
 use crate::gfx::*;
 use crate::i18n::T;
 use crate::input::Input;
-use crate::text::Align;
 use crate::ui::{self, Btn, Ctx};
 
 /// The drawing board on the canvas.
@@ -135,8 +134,8 @@ impl Pen {
         fill(rect(0.0, 0.0, W, H), PAPER);
         let (bx, by, bw, bh) = BOARD;
         let board = rect(bx, by, bw, bh);
-        panel(board, 10.0, CARD);
-        graph_paper(rect(bx + 4.0, by + 4.0, bw - 8.0, bh - 8.0), 20.0, fade(GRID, 0.8));
+        panel(board, ROUND_CARD, CARD);
+        graph_paper(rect(bx + 5.0, by + 5.0, bw - 10.0, bh - 10.0), 20.0, fade(GRID, 0.8));
         let pts: Vec<_> = self.stroke.iter().map(|p| v(p.0, p.1)).collect();
         if let (Some(first), Some(last)) = (pts.first(), pts.last()) {
             if self.down {
@@ -163,7 +162,7 @@ impl Pen {
         } else {
             (T::DrawIntro, INK_SOFT)
         };
-        ctx.fonts.draw(ctx.tr(note), W / 2.0, by + bh - 14.0, 13.0, color, Align::Center);
+        ui::caption(ctx, ctx.tr(note), W / 2.0, by + bh - 10.0, bw - 48.0, color);
         ui::top_bar(ctx, ctx.tr(T::NewDrawing), "");
         let a = if self.down { T::PenUp } else { T::PenDown };
         let b = if self.down { T::Discard } else { T::Back };

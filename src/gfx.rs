@@ -26,11 +26,17 @@ pub const PAPER: Color = rgb(0xF4EDE0);
 pub const CARD: Color = rgb(0xFBF7EF);
 pub const GRID: Color = rgb(0xE6DCCB);
 pub const INK: Color = rgb(0x23201C);
-pub const INK_SOFT: Color = rgb(0x7A7166);
+/// Secondary text: dark enough for 5.5:1 on `CARD`, which a small handheld
+/// panel seen off-axis needs.
+pub const INK_SOFT: Color = rgb(0x6B6358);
 pub const VERMILION: Color = rgb(0xC7402D);
 pub const INDIGO: Color = rgb(0x2D5B8A);
 pub const GOLD: Color = rgb(0xB8892F);
 pub const WHITE: Color = rgb(0xFFFFFF);
+
+/// Corner radii: dialogs over the screen, then cards and panels.
+pub const ROUND_DIALOG: f32 = 22.0;
+pub const ROUND_CARD: f32 = 16.0;
 
 pub fn v(x: f32, y: f32) -> Vector2 {
     Vector2 { x, y }
@@ -53,12 +59,17 @@ pub fn fill(r: Rectangle, c: Color) {
     unsafe { ffi::DrawRectangleRec(r, c) };
 }
 
+/// Segments per corner, enough that a corner stays round on a 2× window.
+fn corner_segments(radius: f32) -> i32 {
+    (radius * 0.75).ceil().clamp(6.0, 16.0) as i32
+}
+
 pub fn rounded(r: Rectangle, radius: f32, c: Color) {
-    unsafe { ffi::DrawRectangleRounded(r, roundness(&r, radius), if radius < 9.0 { 4 } else { 8 }, c) };
+    unsafe { ffi::DrawRectangleRounded(r, roundness(&r, radius), corner_segments(radius), c) };
 }
 
 pub fn rounded_outline(r: Rectangle, radius: f32, thick: f32, c: Color) {
-    unsafe { ffi::DrawRectangleRoundedLinesEx(r, roundness(&r, radius), if radius < 9.0 { 4 } else { 8 }, thick, c) };
+    unsafe { ffi::DrawRectangleRoundedLinesEx(r, roundness(&r, radius), corner_segments(radius), thick, c) };
 }
 
 /// A card with a soft shadow under it.
@@ -68,11 +79,18 @@ pub fn panel(r: Rectangle, radius: f32, c: Color) {
 }
 
 fn segments(r: f32) -> i32 {
-    (r * 0.9).clamp(10.0, 128.0) as i32
+    (r * 1.2).clamp(28.0, 128.0) as i32
 }
 
 pub fn circle(x: f32, y: f32, r: f32, c: Color) {
     unsafe { ffi::DrawCircleSector(v(x, y), r, 0.0, 360.0, segments(r), c) };
+}
+
+/// A filled triangle; the corners may come in either order.
+pub fn triangle(a: Vector2, b: Vector2, c: Vector2, color: Color) {
+    let turn = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    let (b, c) = if turn > 0.0 { (c, b) } else { (b, c) };
+    unsafe { ffi::DrawTriangle(a, b, c, color) };
 }
 
 pub fn ring(x: f32, y: f32, r: f32, thick: f32, c: Color) {

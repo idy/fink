@@ -14,7 +14,7 @@ use crate::text::{Align, Fonts};
 use std::f32::consts::TAU;
 
 pub const SCENES: &[&str] =
-    &["library", "mine", "draw", "name", "plot", "plot-few", "outline", "share", "delete", "cover", "icon"];
+    &["library", "mine", "draw", "name", "plot", "plot-few", "outline", "formula", "share", "delete", "cover", "icon"];
 
 fn idle(app: &mut App, seconds: f32) {
     for _ in 0..(seconds * 60.0) as usize {
@@ -108,7 +108,12 @@ pub fn setup(app: &mut App, scene: &str) {
             open_preset(app, 4, 9, 1.0);
             if let Screen::Plot(p) = &mut app.screen {
                 p.show_outline = true;
-                p.scroll = 4;
+            }
+        }
+        "formula" => {
+            open_preset(app, 2, 30, 2.2);
+            if let Screen::Plot(p) = &mut app.screen {
+                p.formula = true;
             }
         }
         "share" => {

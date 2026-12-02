@@ -1,17 +1,18 @@
 //! The drawing machine. One chain of circles turns from the centre, one
 //! circle per term of z(t) = Σ r e^{i(kt + φ)}: each turns k times per turn
 //! of t and carries the next on its rim, and the last tip is the pen that
-//! traces the curve. The panel on the right spells out the series with the
-//! same terms the circles use.
+//! traces the curve. Select opens the formula sheet over the machine: the
+//! series written out full screen as one sum, with the same terms the
+//! circles use, following the newest term as terms are added or taken away.
 
 use crate::fourier::{self, Bounds, Series};
 use crate::gfx::*;
 use crate::i18n::{fill as tfill, T};
 use crate::input::Input;
 use crate::share;
-use crate::text::Align;
+use crate::text::{Align, BODY, KEY, SMALL};
 use crate::ui::{self, Btn, Ctx};
-use raylib_sys::Color;
+use std::cell::Cell;
 use std::f32::consts::TAU;
 
 /// Turns per second at each speed.
@@ -28,9 +29,16 @@ pub struct Area {
     pub y1: f32,
 }
 
-/// Where the machine draws, left of the formula panel.
-pub const AREA: Area = Area { x0: 8.0, y0: 40.0, x1: 458.0, y1: 444.0 };
-const PANEL: (f32, f32, f32, f32) = (464.0, 42.0, 168.0, 400.0);
+/// Where the machine draws: the whole screen between the bars.
+pub const AREA: Area = Area { x0: 8.0, y0: 40.0, x1: 632.0, y1: 440.0 };
+/// The formula sheet: `z(t) =` and the terms after it written as one sum
+/// that wraps like text, scrolling by rows.
+const SHEET: (f32, f32, f32, f32) = (8.0, 42.0, 624.0, 394.0);
+const SHEET_PAD: f32 = 14.0;
+const ROW_H: f32 = 34.0;
+/// The space before a `+`, and after it.
+const TERM_GAP: f32 = 7.0;
+const SIGN_GAP: f32 = 6.0;
 const PAD: f32 = 6.0;
 
 /// Pixels per series unit and where the centre of the chain sits.
@@ -64,14 +72,14 @@ pub enum Action {
     Share,
 }
 
-/// One line of the formula panel: the text on the baseline, then the
-/// exponent set above it.
+/// One term of the formula sheet: its sign, the coefficient on the
+/// baseline, then the exponent of e set above it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
-    pub lead: String,
+    pub sign: &'static str,
+    pub coef: String,
     pub exp: String,
-    pub color: Color,
-    /// The term's place in the series, 0 for the heading.
+    /// The term's place in the series, 0 when the series is empty.
     pub index: usize,
 }
 
@@ -88,8 +96,14 @@ pub struct Plot {
     pub paused: bool,
     pub speed: usize,
     pub show_outline: bool,
-    /// The formula panel's first visible line.
-    pub scroll: usize,
+    /// Whether the formula sheet is open.
+    pub formula: bool,
+    /// The formula sheet's first visible row as the buttons left it, or
+    /// `None` to keep the newest term in view.
+    pub scroll: Option<usize>,
+    /// The sheet's rows and first visible row when it was last drawn; the
+    /// rows depend on the fonts, which only drawing has.
+    sheet: Cell<(usize, usize)>,
     curve: Vec<(f32, f32)>,
     target: Layout,
     view: Layout,
@@ -111,7 +125,9 @@ impl Plot {
             paused: false,
             speed: DEFAULT_SPEED,
             show_outline: false,
-            scroll: 0,
+            formula: false,
+            scroll: Some(0),
+            sheet: Cell::new((0, 0)),
             curve: Vec::new(),
             target,
             view: target,
@@ -135,36 +151,45 @@ impl Plot {
     pub fn update(&mut self, i: &Input, dt: f32) -> Action {
         self.time += dt;
         if i.b {
-            return Action::Back;
+            if !self.formula {
+                return Action::Back;
+            }
+            self.formula = false;
+        } else if i.select {
+            self.formula = !self.formula;
         }
         if i.y {
             return Action::Share;
         }
+        let terms = self.n;
         if i.right && self.n < self.series.len() {
             self.set_terms(self.n + 1);
         }
         if i.left && self.n > 1 {
             self.set_terms(self.n - 1);
         }
-        let max_scroll = self.lines().len().saturating_sub(visible_lines());
-        if i.down {
-            self.scroll = (self.scroll + 2).min(max_scroll);
+        if self.n != terms {
+            self.scroll = None;
         }
-        if i.up {
-            self.scroll = self.scroll.saturating_sub(2);
-        }
-        self.scroll = self.scroll.min(max_scroll);
-        if i.a {
-            self.paused = !self.paused;
-        }
-        if i.x {
-            self.show_outline = !self.show_outline;
-        }
-        if i.r && self.speed + 1 < SPEEDS.len() {
-            self.speed += 1;
-        }
-        if i.l && self.speed > 0 {
-            self.speed -= 1;
+        if self.formula {
+            if i.down || i.up {
+                let (rows, top) = self.sheet.get();
+                let last = rows.saturating_sub(visible_rows());
+                self.scroll = Some(if i.down { (top + 2).min(last) } else { top.saturating_sub(2) });
+            }
+        } else {
+            if i.a {
+                self.paused = !self.paused;
+            }
+            if i.x {
+                self.show_outline = !self.show_outline;
+            }
+            if i.r && self.speed + 1 < SPEEDS.len() {
+                self.speed += 1;
+            }
+            if i.l && self.speed > 0 {
+                self.speed -= 1;
+            }
         }
         if !self.paused {
             self.t += TAU * SPEEDS[self.speed] * dt;
@@ -179,38 +204,61 @@ impl Plot {
         Action::None
     }
 
-    /// The formula panel's lines.
+    /// The formula sheet's terms, below its `z(t) =` heading. Exponents are
+    /// set without spaces, as in a typeset superscript.
     pub fn lines(&self) -> Vec<Line> {
-        let line = |lead: String, exp: String, color: Color, index: usize| Line { lead, exp, color, index };
-        let mut out = vec![line("z(t) =".into(), String::new(), INDIGO, 0)];
         let body = share::terms_text(&self.series.terms[..self.n.min(self.series.len())], "−");
         if body.is_empty() {
-            out.push(line("  0".into(), String::new(), INK, 0));
+            return vec![Line { sign: "", coef: "0".into(), exp: String::new(), index: 0 }];
         }
-        for (j, term) in body.into_iter().enumerate() {
-            let lead = format!("{} {}e", if j == 0 { " " } else { "+" }, term.coef);
-            out.push(line(lead, term.exp, INK, term.index));
-        }
-        out
+        body.into_iter()
+            .enumerate()
+            .map(|(j, term)| Line {
+                sign: if j == 0 { "" } else { "+" },
+                coef: term.coef,
+                exp: term.exp.replace(' ', ""),
+                index: term.index,
+            })
+            .collect()
+    }
+
+    /// The first row to show of a sheet `rows` tall, remembered for the
+    /// buttons: the newest term's row, which is the last, while following
+    /// it, else the row asked for as far as it goes.
+    fn place(&self, rows: usize) -> usize {
+        let last = rows.saturating_sub(visible_rows());
+        let top = self.scroll.map_or(last, |s| s.min(last));
+        self.sheet.set((rows, top));
+        top
     }
 
     pub fn draw(&self, ctx: &Ctx) {
         fill(rect(0.0, 0.0, W, H), PAPER);
-        let pen = self.draw_machine();
-        let label = "z(t)";
-        let w = ctx.fonts.width(label, 12.0) + 10.0;
-        let x = (pen.0 + 14.0 + w / 2.0).min(AREA.x1 - w / 2.0);
-        let y = (pen.1 - 16.0).max(AREA.y0 + 8.0);
-        rounded(rect(x - w / 2.0, y - 8.0, w, 16.0), 8.0, fade(CARD, 0.92));
-        ctx.fonts.draw(label, x, y, 12.0, VERMILION, Align::Center);
-        if self.time < 4.0 {
-            let a = (4.0 - self.time).min(1.0);
-            ctx.fonts.draw(ctx.tr(T::Chain), AREA.x0 + 4.0, AREA.y1 - 6.0, 12.0, fade(INDIGO, a), Align::Left);
-        }
-
-        self.draw_panel(ctx);
         let speed = format!("{} ×{}", ctx.tr(T::Speed), self.speed + 1);
         let note = format!("{}  ·  {speed}", tfill(ctx.lang, T::TermsShort, self.n));
+        if self.formula {
+            self.draw_sheet(ctx);
+            ui::top_bar(ctx, &self.name, &note);
+            let mut hints = vec![(Btn::LeftRight, ctx.tr(T::Terms))];
+            if self.sheet.get().0 > visible_rows() {
+                hints.push((Btn::UpDown, ctx.tr(T::Scroll)));
+            }
+            hints.extend([(Btn::Y, ctx.tr(T::Share)), (Btn::B, ctx.tr(T::Back))]);
+            ui::hints(ctx, &hints);
+            return;
+        }
+        let pen = self.draw_machine();
+        let label = "z(t)";
+        let w = ctx.fonts.width(label, SMALL) + 12.0;
+        let x = (pen.0 + 16.0 + w / 2.0).min(AREA.x1 - w / 2.0);
+        let y = (pen.1 - 18.0).max(AREA.y0 + 10.0);
+        rounded(rect(x - w / 2.0, y - 10.0, w, 20.0), 10.0, fade(CARD, 0.92));
+        ctx.fonts.draw(label, x, y, SMALL, VERMILION, Align::Center);
+        if self.time < 4.0 {
+            let a = (4.0 - self.time).min(1.0);
+            let cx = (AREA.x0 + AREA.x1) / 2.0;
+            ui::caption(ctx, ctx.tr(T::Chain), cx, AREA.y1 - 4.0, AREA.x1 - AREA.x0 - 24.0, fade(INDIGO, a));
+        }
         ui::top_bar(ctx, &self.name, &note);
         let play = if self.paused { T::Play } else { T::Pause };
         let outline = ctx.tr(T::Outline);
@@ -218,7 +266,7 @@ impl Plot {
             ctx,
             &[
                 (Btn::LeftRight, ctx.tr(T::Terms)),
-                (Btn::UpDown, ctx.tr(T::Scroll)),
+                (Btn::Select, ctx.tr(T::Formula)),
                 (Btn::A, ctx.tr(play)),
                 (Btn::LR, ctx.tr(T::Speed)),
                 (Btn::X, outline),
@@ -238,8 +286,8 @@ impl Plot {
             (x0, y0, x1, y1) = (x0.min(p.x), y0.min(p.y), x1.max(p.x), y1.max(p.y));
         }
         let paper = rect(x0 - 10.0, y0 - 10.0, x1 - x0 + 20.0, y1 - y0 + 20.0);
-        rounded(paper, 8.0, fade(CARD, 0.9));
-        graph_paper(paper, 16.0, fade(GRID, 0.7));
+        rounded(paper, 12.0, fade(CARD, 0.9));
+        graph_paper(rect(paper.x + 4.0, paper.y + 4.0, paper.width - 8.0, paper.height - 8.0), 16.0, fade(GRID, 0.7));
         line(paper.x, l.cy, paper.x + paper.width, l.cy, 1.0, GRID);
         line(l.cx, paper.y, l.cx, paper.y + paper.height, 1.0, GRID);
 
@@ -279,37 +327,84 @@ impl Plot {
         (pen.x, pen.y)
     }
 
-    fn draw_panel(&self, ctx: &Ctx) {
-        let (x, y, w, h) = PANEL;
-        panel(rect(x, y, w, h), 10.0, CARD);
+    fn draw_sheet(&self, ctx: &Ctx) {
+        let (x, y, w, h) = SHEET;
+        panel(rect(x, y, w, h), ROUND_CARD, CARD);
+        let fonts = ctx.fonts;
         let lines = self.lines();
-        let shown = visible_lines();
-        for (row, line) in lines.iter().skip(self.scroll).take(shown).enumerate() {
-            let cy = y + 16.0 + row as f32 * LINE_H;
-            if line.index == self.n {
-                rounded(rect(x + 5.0, cy - 8.0, w - 10.0, 16.0), 5.0, fade(VERMILION, 0.12));
-            }
-            let size = if line.index == 0 { 13.0 } else { 12.0 };
-            ctx.fonts.draw(&line.lead, x + 9.0, cy, size, line.color, Align::Left);
-            if !line.exp.is_empty() {
-                let at = x + 9.0 + ctx.fonts.width(&line.lead, size) + 0.5;
-                ctx.fonts.draw(&line.exp, at, cy - 4.0, 10.0, line.color, Align::Left);
+        let left = x + 20.0;
+        let head = "z(t) =";
+        let indent = fonts.width(head, KEY) + TERM_GAP;
+        let sign_w = fonts.width("+", KEY) + SIGN_GAP;
+        let e_w = fonts.width("e", KEY);
+        let term_w = |l: &Line| {
+            let exp = if l.exp.is_empty() { 0.0 } else { e_w + 1.0 + fonts.width(&l.exp, BODY) };
+            fonts.width(&l.coef, KEY) + exp
+        };
+        let widths: Vec<f32> = lines.iter().map(|l| if l.sign.is_empty() { 0.0 } else { sign_w } + term_w(l)).collect();
+        let starts = wrap_terms(&widths, TERM_GAP, w - 40.0 - indent);
+        let rows = starts.len();
+        let shown = visible_rows();
+        let top = self.place(rows);
+        let row_y = |row: usize| y + SHEET_PAD + ((row - top) as f32 + 0.5) * ROW_H;
+        if top == 0 {
+            fonts.draw(head, left, row_y(0), KEY, INDIGO, Align::Left);
+        }
+        for (row, &start) in starts.iter().enumerate().skip(top).take(shown) {
+            let end = starts.get(row + 1).copied().unwrap_or(lines.len());
+            let cy = row_y(row);
+            let mut at = left + indent;
+            for (j, line) in lines.iter().enumerate().take(end).skip(start) {
+                if j > start {
+                    at += TERM_GAP;
+                }
+                let mut pen = at;
+                if !line.sign.is_empty() {
+                    fonts.draw(line.sign, pen, cy, KEY, INK_SOFT, Align::Left);
+                    pen += sign_w;
+                }
+                if line.index == self.n {
+                    let r = rect(pen - 5.0, cy - ROW_H / 2.0 + 2.0, term_w(line) + 10.0, ROW_H - 4.0);
+                    rounded(r, 8.0, fade(VERMILION, 0.12));
+                }
+                fonts.draw(&line.coef, pen, cy, KEY, INK, Align::Left);
+                pen += fonts.width(&line.coef, KEY);
+                if !line.exp.is_empty() {
+                    fonts.draw("e", pen, cy, KEY, INK, Align::Left);
+                    fonts.draw(&line.exp, pen + e_w + 1.0, cy - KEY * 0.36, BODY, INDIGO, Align::Left);
+                }
+                at += widths[j];
             }
         }
-        if lines.len() > shown {
-            let track = h - 16.0;
-            let thumb = (track * shown as f32 / lines.len() as f32).max(16.0);
-            let span = (lines.len() - shown) as f32;
-            let top = y + 8.0 + (track - thumb) * (self.scroll as f32 / span).min(1.0);
-            rounded(rect(x + w - 6.0, top, 3.0, thumb), 1.5, fade(INK_SOFT, 0.5));
+        if rows > shown {
+            let track = h - 2.0 * SHEET_PAD;
+            let thumb = (track * shown as f32 / rows as f32).max(18.0);
+            let span = (rows - shown) as f32;
+            let at = y + SHEET_PAD + (track - thumb) * (top as f32 / span).min(1.0);
+            rounded(rect(x + w - 9.0, at, 3.0, thumb), 1.5, fade(INK_SOFT, 0.5));
         }
     }
 }
 
-const LINE_H: f32 = 16.0;
+/// Breaks terms of these widths into rows no wider than `room`, the way a
+/// long sum wraps: terms sit `gap` apart and one that would run past the
+/// edge starts the next row. Returns the first term of each row.
+fn wrap_terms(widths: &[f32], gap: f32, room: f32) -> Vec<usize> {
+    let mut starts = Vec::new();
+    let mut x = 0.0;
+    for (j, &w) in widths.iter().enumerate() {
+        if starts.is_empty() || x + gap + w > room {
+            starts.push(j);
+            x = w;
+        } else {
+            x += gap + w;
+        }
+    }
+    starts
+}
 
-fn visible_lines() -> usize {
-    ((PANEL.3 - 16.0) / LINE_H) as usize
+fn visible_rows() -> usize {
+    ((SHEET.3 - 2.0 * SHEET_PAD) / ROW_H) as usize
 }
 
 #[cfg(test)]
@@ -352,6 +447,56 @@ mod tests {
             p.update(&left, 0.016);
         }
         assert_eq!(p.n, 1);
+    }
+
+    #[test]
+    fn the_formula_sheet_follows_the_newest_term() {
+        let s = Series::from_outline(&(PRESETS[2].outline)()).unwrap();
+        let mut p = Plot::new(Source::Preset(2), "Cat".into(), s, Vec::new(), 4);
+        p.update(&Input { select: true, ..Input::default() }, 0.016);
+        assert_eq!(p.place(2), 0, "opens at the top");
+        let rows = visible_rows() + 6;
+        p.update(&Input { right: true, ..Input::default() }, 0.016);
+        assert_eq!(p.place(rows), 6, "the newest term's row comes into view");
+        p.update(&Input { up: true, ..Input::default() }, 0.016);
+        assert_eq!(p.place(rows), 4, "scrolls back up from where it shows");
+        p.update(&Input { down: true, ..Input::default() }, 0.016);
+        assert_eq!(p.place(rows), 6);
+        p.update(&Input { down: true, ..Input::default() }, 0.016);
+        assert_eq!(p.place(rows), 6, "stops at the last row");
+        p.update(&Input { left: true, ..Input::default() }, 0.016);
+        assert_eq!(p.place(rows - 1), 5, "follows again after taking a term away");
+        assert!(p.lines().iter().all(|l| !l.exp.contains(' ')), "exponents are set tight");
+    }
+
+    #[test]
+    fn the_sum_wraps_where_a_term_would_run_past_the_edge() {
+        assert_eq!(wrap_terms(&[50.0, 40.0, 40.0, 40.0, 60.0], 10.0, 100.0), vec![0, 2, 4]);
+        assert_eq!(wrap_terms(&[200.0, 10.0], 10.0, 100.0), vec![0, 1], "a wide term gets a row of its own");
+        assert!(wrap_terms(&[], 10.0, 100.0).is_empty());
+    }
+
+    #[test]
+    fn select_opens_the_formula_sheet_and_b_or_select_closes_it() {
+        let s = Series::from_outline(&(PRESETS[2].outline)()).unwrap();
+        let mut p = Plot::new(Source::Preset(2), "Cat".into(), s, Vec::new(), 40);
+        let select = Input { select: true, ..Input::default() };
+        let b = Input { b: true, ..Input::default() };
+        p.update(&Input { down: true, ..Input::default() }, 0.016);
+        assert_eq!(p.scroll, Some(0), "up and down do nothing over the machine");
+        p.update(&select, 0.016);
+        assert!(p.formula);
+        p.place(visible_rows() + 4);
+        p.update(&Input { down: true, ..Input::default() }, 0.016);
+        assert_eq!(p.scroll, Some(2), "scrolls the sheet");
+        p.update(&Input { a: true, x: true, ..Input::default() }, 0.016);
+        assert!(!p.paused && !p.show_outline, "the machine's buttons wait under the sheet");
+        assert_eq!(p.update(&b, 0.016), Action::None, "B closes the sheet");
+        assert!(!p.formula);
+        p.update(&select, 0.016);
+        p.update(&select, 0.016);
+        assert!(!p.formula, "Select closes it too");
+        assert_eq!(p.update(&b, 0.016), Action::Back);
     }
 
     #[test]

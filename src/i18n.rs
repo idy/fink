@@ -71,7 +71,8 @@ strings! {
     Play => ("播放", "Play"),
     Outline => ("原稿", "Outline"),
     Share => ("分享", "Share"),
-    Scroll => ("滚动公式", "Scroll"),
+    Formula => ("公式", "Formula"),
+    Scroll => ("滚动", "Scroll"),
     Chain => ("每个圆按自己的频率转动，链尾的笔尖画出 z(t)", "Each circle turns at its own speed; the last tip draws z(t)"),
 
     ShareTitle => ("扫码回放", "Scan to replay"),

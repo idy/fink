@@ -12,7 +12,7 @@ use crate::plot::{self, Plot, Source};
 use crate::save::Store;
 use crate::shapes::PRESETS;
 use crate::share;
-use crate::text::{Align, Fonts};
+use crate::text::{Align, Fonts, BODY};
 use crate::ui::{self, Btn, Ctx};
 use qrcodegen::QrCode;
 
@@ -272,9 +272,9 @@ impl App {
         }
         if let Some((text, left)) = &self.toast {
             let a = left.min(0.4) / 0.4;
-            let w = fonts.width(text, 15.0) + 32.0;
-            rounded(rect((W - w) / 2.0, H - 72.0, w, 30.0), 15.0, fade(INK, 0.85 * a));
-            fonts.draw(text, W / 2.0, H - 57.0, 15.0, fade(PAPER, a), Align::Center);
+            let w = fonts.width(text, BODY) + 36.0;
+            rounded(rect((W - w) / 2.0, H - 80.0, w, 32.0), 16.0, fade(INK, 0.85 * a));
+            fonts.draw(text, W / 2.0, H - 64.0, BODY, fade(PAPER, a), Align::Center);
         }
     }
 
@@ -282,17 +282,17 @@ impl App {
         fill(rect(0.0, 0.0, W, H), PAPER);
         ui::top_bar(ctx, ctx.tr(T::AppName), ctx.tr(T::Tagline));
         let tabs = [(Tab::Presets, T::Presets), (Tab::Mine, T::Mine)];
-        let widths: Vec<f32> = tabs.iter().map(|(_, s)| ctx.fonts.width(ctx.tr(*s), 15.0) + 36.0).collect();
+        let widths: Vec<f32> = tabs.iter().map(|(_, s)| ctx.fonts.width(ctx.tr(*s), BODY) + 36.0).collect();
         let mut x = (W - widths.iter().sum::<f32>() - 8.0) / 2.0;
         for ((tab, s), w) in tabs.iter().zip(widths) {
             let on = *tab == self.tab;
-            let r = rect(x, 42.0, w, 26.0);
+            let r = rect(x, 40.0, w, 28.0);
             if on {
-                rounded(r, 13.0, INK);
+                rounded(r, 14.0, INK);
             } else {
-                rounded_outline(r, 13.0, 1.5, GRID);
+                rounded_outline(r, 14.0, 1.5, GRID);
             }
-            ctx.fonts.draw(ctx.tr(*s), x + w / 2.0, 55.0, 15.0, if on { PAPER } else { INK_SOFT }, Align::Center);
+            ctx.fonts.draw(ctx.tr(*s), x + w / 2.0, 54.0, BODY, if on { PAPER } else { INK_SOFT }, Align::Center);
             x += w + 8.0;
         }
         let t = self.tab_index();
@@ -310,7 +310,7 @@ impl App {
         }
         if self.tab == Tab::Mine && n == 1 {
             let y = GRID_Y + CARD_H + CARD_GAP + 50.0;
-            ctx.fonts.paragraph(ctx.tr(T::EmptyMine), W / 2.0, y, 15.0, 420.0, INK_SOFT, Align::Center);
+            ctx.fonts.paragraph(ctx.tr(T::EmptyMine), W / 2.0, y, BODY, 420.0, INK_SOFT, Align::Center);
         }
         let rows = n.div_ceil(COLS);
         if rows > ROWS {
@@ -330,9 +330,9 @@ impl App {
     fn draw_card(&self, ctx: &Ctx, r: raylib_sys::Rectangle, index: usize, on: bool) {
         let lift = if on { 3.0 } else { 0.0 };
         let r = rect(r.x, r.y - lift, r.width, r.height);
-        panel(r, 12.0, CARD);
+        panel(r, ROUND_CARD, CARD);
         if on {
-            rounded_outline(r, 12.0, 2.5, VERMILION);
+            rounded_outline(r, ROUND_CARD, 2.5, VERMILION);
         }
         let (cx, cy) = (r.x + r.width / 2.0, r.y + 66.0);
         let (name, note, outline) = match self.tab {
@@ -363,7 +363,7 @@ impl App {
         }
         ctx.fonts.brush(&name, cx, r.y + 140.0, size, INK, Align::Center);
         if !note.is_empty() {
-            ctx.fonts.draw(&note, cx, r.y + 162.0, 12.0, INK_SOFT, Align::Center);
+            ctx.fonts.draw(&note, cx, r.y + 163.0, BODY, INK_SOFT, Align::Center);
         }
     }
 
@@ -371,7 +371,7 @@ impl App {
         let card = ui::modal(580.0, 350.0);
         let side = 300.0;
         let (qx, qy) = (card.x + 22.0, card.y + 25.0);
-        fill(rect(qx, qy, side, side), WHITE);
+        rounded(rect(qx, qy, side, side), 14.0, WHITE);
         if let Some(code) = code {
             let size = code.size();
             let m = (side / (size + 8) as f32).floor().max(1.0);
@@ -390,15 +390,15 @@ impl App {
         let mut y = card.y + 80.0;
         if let Screen::Plot(p) = &self.screen {
             ctx.fonts.brush(&p.name, tx, y, 22.0, VERMILION, Align::Left);
-            ctx.fonts.draw(&tfill(ctx.lang, T::TermsShort, p.n), tx, y + 24.0, 13.0, INK_SOFT, Align::Left);
-            y += 48.0;
+            ctx.fonts.draw(&tfill(ctx.lang, T::TermsShort, p.n), tx, y + 26.0, BODY, INK_SOFT, Align::Left);
+            y += 46.0;
         }
-        ctx.fonts.paragraph(ctx.tr(T::ShareBody), tx, y, 13.0, tw, INK, Align::Left);
-        ctx.fonts.draw("idy.github.io/fink", tx, card.y + card.height - 58.0, 13.0, INDIGO, Align::Left);
+        ctx.fonts.paragraph(ctx.tr(T::ShareBody), tx, y, BODY, tw, INK, Align::Left);
+        ctx.fonts.draw("idy.github.io/fink", tx, card.y + card.height - 62.0, BODY, INDIGO, Align::Left);
         let bx = tx;
-        let by = card.y + card.height - 28.0;
+        let by = card.y + card.height - 30.0;
         let w = ui::badge(ctx, Btn::B, bx, by);
-        ctx.fonts.draw(ctx.tr(T::Close), bx + w + 6.0, by, 13.0, INK, Align::Left);
+        ctx.fonts.draw(ctx.tr(T::Close), bx + w + 6.0, by, BODY, INK, Align::Left);
     }
 
     fn draw_delete(&self, ctx: &Ctx, index: usize) {
@@ -406,14 +406,14 @@ impl App {
         let name = self.store.drawings.get(index).map(|d| d.name.as_str()).unwrap_or("");
         let ask = tfill(ctx.lang, T::DeleteAsk, name);
         ctx.fonts.brush(&ask, W / 2.0, card.y + 40.0, 22.0, INK, Align::Center);
-        ctx.fonts.draw(ctx.tr(T::DeleteNote), W / 2.0, card.y + 78.0, 13.0, INK_SOFT, Align::Center);
+        ctx.fonts.draw(ctx.tr(T::DeleteNote), W / 2.0, card.y + 80.0, BODY, INK_SOFT, Align::Center);
         let y = card.y + card.height - 34.0;
         let left = W / 2.0 - 90.0;
         let w = ui::badge(ctx, Btn::A, left, y);
-        ctx.fonts.draw(ctx.tr(T::Delete), left + w + 6.0, y, 15.0, VERMILION, Align::Left);
+        ctx.fonts.draw(ctx.tr(T::Delete), left + w + 6.0, y, BODY, VERMILION, Align::Left);
         let right = W / 2.0 + 30.0;
         let w = ui::badge(ctx, Btn::B, right, y);
-        ctx.fonts.draw(ctx.tr(T::Cancel), right + w + 6.0, y, 15.0, INK, Align::Left);
+        ctx.fonts.draw(ctx.tr(T::Cancel), right + w + 6.0, y, BODY, INK, Align::Left);
     }
 }
 

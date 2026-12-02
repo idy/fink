@@ -1,6 +1,6 @@
 id = "io.github.idy.fink"
 name = "fInk"
-version = "0.1.1"
+version = "0.2.0"
 kind = "app"
 category = "app"
 subcategories = ["learning"]
@@ -12,6 +12,7 @@ icon = "store/icon.png"
 cover = "store/cover.png"
 screenshots = [
     "docs/screenshots/plot.png",
+    "docs/screenshots/formula.png",
     "docs/screenshots/library.png",
     "docs/screenshots/draw.png",
     "docs/screenshots/name.png",
