@@ -7,6 +7,7 @@ Usage: pack.py PACKAGE_DIR TARGET
 import hashlib
 import json
 import shutil
+import subprocess
 import sys
 import tomllib
 import zipfile
@@ -21,6 +22,12 @@ if len(packages) != 1:
 (package,) = packages
 if not (app / package["entry"]).is_file():
     sys.exit(f"{package['entry']} is not in {app}")
+
+metadata = subprocess.check_output(["cargo", "metadata", "--locked", "--offline", "--format-version", "1", "--filter-platform", target])
+rayui = next(Path(dep["manifest_path"]).parent for dep in json.loads(metadata)["packages"] if dep["name"] == "rayui")
+shutil.copyfile(rayui / "LICENSE", app / "licenses/rayui-MIT.txt")
+for notice in ("Inter-OFL.txt", "SpaceGrotesk-OFL.txt", "DroidSansFallback-LICENSE.txt"):
+    shutil.copyfile(rayui / "fonts" / notice, app / "licenses" / notice)
 
 manifest = {"schema": 1}
 for key in ("id", "name", "names", "version", "description", "descriptions", "color", "runtime"):
