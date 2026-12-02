@@ -1,7 +1,7 @@
 [package]
 name = "fink"
 description = "fInk · 一笔成式: draw one closed stroke and watch two chains of Fourier circles redraw it, for Gizlet handhelds and desktops."
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "MIT"
 rust-version = "1.88"
