@@ -8,6 +8,7 @@ use crate::input::Input;
 use crate::share::NAME_MAX;
 use crate::text::{Align, BODY, KEY, SMALL};
 use crate::ui::{self, Btn, Ctx};
+use std::cell::RefCell;
 
 const ROWS: [&str; 4] = ["1234567890", "QWERTYUIOP", "ASDFGHJKL-", "ZXCVBNM.'!"];
 const SPECIAL: [T; 4] = [T::Shift, T::Space, T::Erase, T::Done];
@@ -33,11 +34,22 @@ pub struct Namer {
     /// The outline in series units, for the preview.
     pub preview: Vec<(f32, f32)>,
     time: f32,
+    key_masks: RefCell<Option<(RoundedMask, RoundedMask)>>,
 }
 
 impl Namer {
     pub fn new(default: String, preview: Vec<(f32, f32)>) -> Namer {
-        Namer { text: default.clone(), default, fresh: true, row: 1, col: 0, lower: false, preview, time: 0.0 }
+        Namer {
+            text: default.clone(),
+            default,
+            fresh: true,
+            row: 1,
+            col: 0,
+            lower: false,
+            preview: simplify_closed(&preview, 0.45),
+            time: 0.0,
+            key_masks: RefCell::new(None),
+        }
     }
 
     fn width(row: usize) -> usize {
@@ -158,34 +170,51 @@ impl Namer {
             Align::Right,
         );
 
-        let x0 = (W - (10.0 * KEY_W + 9.0 * KEY_GAP)) / 2.0;
-        for row in 0..=ROWS.len() {
+        let row_w = 10.0 * KEY_W + 9.0 * KEY_GAP;
+        let x0 = (W - row_w) / 2.0;
+        let special_w = (row_w - (SPECIAL.len() - 1) as f32 * KEY_GAP) / SPECIAL.len() as f32;
+        let mut masks = self.key_masks.borrow_mut();
+        let (regular_mask, special_mask) =
+            masks.get_or_insert_with(|| (RoundedMask::new(KEY_W, KEY_H, 9.0), RoundedMask::new(special_w, KEY_H, 9.0)));
+
+        // Pass 1: regular key shadows and caps (one texture, one draw call).
+        for row in 0..ROWS.len() {
             let y = KEYS_Y + row as f32 * (KEY_H + KEY_GAP);
-            let n = Self::width(row);
-            let kw = (10.0 * KEY_W + 9.0 * KEY_GAP - (n - 1) as f32 * KEY_GAP) / n as f32;
-            for col in 0..n {
-                let r = rect(x0 + col as f32 * (kw + KEY_GAP), y, kw, KEY_H);
-                let on = row == self.row && col == self.col;
-                let special = row == ROWS.len();
-                let bg = if on {
-                    INK
-                } else if special {
-                    mix(CARD, GRID, 0.6)
-                } else {
-                    CARD
-                };
-                panel(r, 9.0, bg);
-                let fg = if on { PAPER } else { INK };
-                let (cx, cy) = (r.x + r.width / 2.0, r.y + r.height / 2.0);
+            for col in 0..10 {
+                let r = rect(x0 + col as f32 * (KEY_W + KEY_GAP), y, KEY_W, KEY_H);
+                let bg = if row == self.row && col == self.col { INK } else { CARD };
+                regular_mask.panel(r, bg);
+            }
+        }
+        // Pass 2: special key shadows and caps (one texture, one draw call).
+        let special_y = KEYS_Y + ROWS.len() as f32 * (KEY_H + KEY_GAP);
+        for col in 0..SPECIAL.len() {
+            let r = rect(x0 + col as f32 * (special_w + KEY_GAP), special_y, special_w, KEY_H);
+            let bg = if self.row == ROWS.len() && col == self.col { INK } else { mix(CARD, GRID, 0.6) };
+            special_mask.panel(r, bg);
+        }
+        // Pass 3: regular key letters (one font atlas, one draw call).
+        let mut buf = [0u8; 4];
+        for row in 0..ROWS.len() {
+            let cy = KEYS_Y + row as f32 * (KEY_H + KEY_GAP) + KEY_H / 2.0;
+            for col in 0..10 {
                 if let Some(c) = self.key(row, col) {
-                    ctx.fonts.draw(&c.to_string(), cx, cy, KEY, fg, Align::Center);
-                } else if let Some(&special_key) = SPECIAL.get(col) {
-                    let mut label = ctx.tr(special_key).to_string();
-                    if special_key == T::Shift {
-                        label = format!("{label} {}", if self.lower { "a" } else { "A" });
-                    }
-                    ctx.fonts.draw(&label, cx, cy, BODY, fg, Align::Center);
+                    let cx = x0 + col as f32 * (KEY_W + KEY_GAP) + KEY_W / 2.0;
+                    let fg = if row == self.row && col == self.col { PAPER } else { INK };
+                    ctx.fonts.draw(c.encode_utf8(&mut buf), cx, cy, KEY, fg, Align::Center);
                 }
+            }
+        }
+        // Pass 4: special key labels (one font atlas, one draw call).
+        let special_cy = special_y + KEY_H / 2.0;
+        for (col, &special_key) in SPECIAL.iter().enumerate() {
+            let cx = x0 + col as f32 * (special_w + KEY_GAP) + special_w / 2.0;
+            let fg = if self.row == ROWS.len() && col == self.col { PAPER } else { INK };
+            if special_key == T::Shift {
+                let label = format!("{} {}", ctx.tr(special_key), if self.lower { "a" } else { "A" });
+                ctx.fonts.draw(&label, cx, special_cy, BODY, fg, Align::Center);
+            } else {
+                ctx.fonts.draw(ctx.tr(special_key), cx, special_cy, BODY, fg, Align::Center);
             }
         }
         ui::hints(
