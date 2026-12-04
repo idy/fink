@@ -12,14 +12,14 @@ use crate::input::Input;
 use crate::share;
 use crate::text::{Align, BODY, KEY, SMALL};
 use crate::ui::{self, Btn, Ctx};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::f32::consts::TAU;
 
 /// Turns per second at each speed.
 pub const SPEEDS: [f32; 4] = [1.0 / 16.0, 1.0 / 10.0, 1.0 / 6.0, 1.0 / 3.5];
 const DEFAULT_SPEED: usize = 1;
-/// Points the curve is drawn with.
-const CURVE_POINTS: usize = 360;
+/// Base samples before RDP simplification keeps sharp bends and drops collinear runs.
+const CURVE_POINTS: usize = 256;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Area {
@@ -104,7 +104,9 @@ pub struct Plot {
     /// The sheet's rows and first visible row when it was last drawn; the
     /// rows depend on the fonts, which only drawing has.
     sheet: Cell<(usize, usize)>,
-    curve: Vec<(f32, f32)>,
+    /// RDP-simplified curve points paired with their parametric fraction in `[0, 1)`.
+    curve: Vec<((f32, f32), f32)>,
+    rings: RefCell<Option<RingRenderer>>,
     target: Layout,
     view: Layout,
     pub time: f32,
@@ -114,6 +116,7 @@ impl Plot {
     pub fn new(source: Source, name: String, series: Series, outline: Vec<(f32, f32)>, n: usize) -> Plot {
         let n = n.clamp(1, series.len().max(1));
         let target = layout(&fourier::bounds(&series, n), AREA);
+        let outline = simplify_closed(&outline, 0.16);
         let mut p = Plot {
             source,
             name,
@@ -129,6 +132,7 @@ impl Plot {
             scroll: Some(0),
             sheet: Cell::new((0, 0)),
             curve: Vec::new(),
+            rings: RefCell::new(None),
             target,
             view: target,
             time: 0.0,
@@ -139,8 +143,11 @@ impl Plot {
 
     pub fn set_terms(&mut self, n: usize) {
         self.n = n.clamp(1, self.series.len().max(1));
-        self.curve = self.series.samples(self.n, CURVE_POINTS);
         self.target = layout(&fourier::bounds(&self.series, self.n), AREA);
+        let raw = self.series.samples(self.n, CURVE_POINTS);
+        let eps = (0.20 / self.target.s.max(0.5)).max(0.12);
+        self.curve =
+            simplify_closed_indices(&raw, eps).into_iter().map(|i| (raw[i], i as f32 / CURVE_POINTS as f32)).collect();
     }
 
     /// Moves the pen without drawing, for captures.
@@ -280,7 +287,7 @@ impl Plot {
     pub fn draw_machine(&self) -> (f32, f32) {
         let l = self.view;
         let to = |p: (f32, f32)| v(l.cx + p.0 * l.s, l.cy - p.1 * l.s);
-        let curve: Vec<_> = self.curve.iter().map(|p| to(*p)).collect();
+        let curve: Vec<_> = self.curve.iter().map(|&(p, _)| to(p)).collect();
         let (mut x0, mut y0, mut x1, mut y1) = (l.cx, l.cy, l.cx, l.cy);
         for p in &curve {
             (x0, y0, x1, y1) = (x0.min(p.x), y0.min(p.y), x1.max(p.x), y1.max(p.y));
@@ -295,23 +302,35 @@ impl Plot {
             let pts: Vec<_> = self.outline.iter().map(|p| to(*p)).collect();
             polygon(&pts, 1.5, fade(INK, 0.35));
         }
-        polygon(&curve, 1.5, fade(VERMILION, 0.18));
+        if !self.looped {
+            polygon(&curve, 1.5, fade(VERMILION, 0.18));
+        }
 
         let n = self.n.min(self.series.len());
         let joints: Vec<_> = self.series.joints(n, self.t).into_iter().map(to).collect();
+        let mut ring_list = Vec::with_capacity(n);
         for (i, term) in self.series.terms[..n].iter().enumerate() {
             let r = term.amp() * l.s;
-            if r >= 0.8 {
-                ring(joints[i].x, joints[i].y, r, 1.0, chain_color(INDIGO, i + 1, n));
+            if r >= 1.5 {
+                ring_list.push((joints[i].x, joints[i].y, r, chain_color(INDIGO, i + 1, n)));
             }
+        }
+        {
+            let mut renderer = self.rings.borrow_mut();
+            let renderer = renderer.get_or_insert_with(RingRenderer::new);
+            renderer.draw(&ring_list, 1.0);
         }
 
         let pen = joints[n];
         if self.looped {
             polygon(&curve, 2.6, VERMILION);
         } else {
-            let upto = ((self.t / TAU) * CURVE_POINTS as f32) as usize + 1;
-            let mut done: Vec<_> = curve[..upto.min(curve.len())].to_vec();
+            let frac = self.t / TAU;
+            let mut done: Vec<_> =
+                self.curve.iter().zip(&curve).take_while(|&(&(_, f), _)| f <= frac).map(|(_, &p)| p).collect();
+            if done.is_empty() && !curve.is_empty() {
+                done.push(curve[0]);
+            }
             done.push(pen);
             polyline(&done, 2.6, VERMILION);
         }

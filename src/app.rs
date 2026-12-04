@@ -15,6 +15,7 @@ use crate::share;
 use crate::text::{Align, Fonts, BODY};
 use crate::ui::{self, Btn, Ctx};
 use qrcodegen::QrCode;
+use std::cell::RefCell;
 
 /// Terms a new hand drawing opens with.
 pub const NEW_TERMS: usize = 20;
@@ -57,12 +58,14 @@ pub struct App {
     presets: Vec<Series>,
     /// Thumbnail outlines of each tab's cards, in series units.
     thumbs: [Vec<Vec<(f32, f32)>>; 2],
+    card_mask: RefCell<Option<RoundedMask>>,
+    qr_tex: RefCell<Option<QrTexture>>,
     pub time: f32,
     pub quit: bool,
 }
 
 fn thumb(series: &Series, n: usize) -> Vec<(f32, f32)> {
-    series.samples(n, 160)
+    simplify_closed(&series.samples(n, 200), 0.45)
 }
 
 impl App {
@@ -79,6 +82,8 @@ impl App {
             toast: None,
             presets,
             thumbs: [Vec::new(), Vec::new()],
+            card_mask: RefCell::new(None),
+            qr_tex: RefCell::new(None),
             time: 0.0,
             quit: false,
         };
@@ -162,6 +167,7 @@ impl App {
             Overlay::Share(_) => {
                 if i.a || i.b || i.y {
                     self.overlay = Overlay::None;
+                    self.qr_tex.borrow_mut().take();
                 }
                 return;
             }
@@ -212,6 +218,7 @@ impl App {
                 }
                 plot::Action::Share => {
                     let code = share::qr(&plot.name, &plot.series, plot.n);
+                    self.qr_tex.borrow_mut().take();
                     self.overlay = Overlay::Share(code);
                 }
             },
@@ -298,15 +305,76 @@ impl App {
         let t = self.tab_index();
         let n = self.count();
         let x0 = (W - (COLS as f32 * CARD_W + (COLS - 1) as f32 * CARD_GAP)) / 2.0;
-        for slot in 0..COLS * ROWS {
-            let index = self.top[t] * COLS + slot;
-            if index >= n {
-                break;
+        let visible: Vec<(raylib_sys::Rectangle, usize, bool)> = (0..COLS * ROWS)
+            .filter_map(|slot| {
+                let index = self.top[t] * COLS + slot;
+                if index >= n {
+                    return None;
+                }
+                let (c, r) = (slot % COLS, slot / COLS);
+                let on = index == self.sel[t];
+                let lift = if on { 3.0 } else { 0.0 };
+                let card = rect(
+                    x0 + c as f32 * (CARD_W + CARD_GAP),
+                    GRID_Y + r as f32 * (CARD_H + CARD_GAP) - lift,
+                    CARD_W,
+                    CARD_H,
+                );
+                Some((card, index, on))
+            })
+            .collect();
+
+        // Pass 1: all card shadows and fills (one cached RoundedMask texture, one draw call).
+        {
+            let mut mask = self.card_mask.borrow_mut();
+            let card_mask = mask.get_or_insert_with(|| RoundedMask::new(CARD_W, CARD_H, ROUND_CARD));
+            for &(r, _, _) in &visible {
+                card_mask.panel(r, CARD);
             }
-            let (c, r) = (slot % COLS, slot / COLS);
-            let card =
-                rect(x0 + c as f32 * (CARD_W + CARD_GAP), GRID_Y + r as f32 * (CARD_H + CARD_GAP), CARD_W, CARD_H);
-            self.draw_card(ctx, card, index, index == self.sel[t]);
+        }
+        // Pass 2: selected outline, "New drawing" mark, and thumbnail curves (default texture).
+        let mut labels = Vec::with_capacity(visible.len());
+        for &(r, index, on) in &visible {
+            if on {
+                rounded_outline(r, ROUND_CARD, 2.5, VERMILION);
+            }
+            let (cx, cy) = (r.x + r.width / 2.0, r.y + 66.0);
+            let (name, note, outline) = match self.tab {
+                Tab::Presets => (
+                    ctx.tr(PRESETS[index].name).to_string(),
+                    tfill(ctx.lang, T::TermsShort, self.preset_terms(index)),
+                    self.thumbs[0].get(index),
+                ),
+                Tab::Mine if index == 0 => {
+                    let c = if on { VERMILION } else { INK_SOFT };
+                    ring(cx, cy, 34.0, 2.0, fade(c, 0.6));
+                    line(cx - 16.0, cy, cx + 16.0, cy, 3.0, c);
+                    line(cx, cy - 16.0, cx, cy + 16.0, 3.0, c);
+                    (ctx.tr(T::NewDrawing).to_string(), String::new(), None)
+                }
+                Tab::Mine => {
+                    let d = &self.store.drawings[index - 1];
+                    (d.name.clone(), tfill(ctx.lang, T::TermsShort, d.terms), self.thumbs[1].get(index - 1))
+                }
+            };
+            if let Some(outline) = outline {
+                let pts: Vec<_> = outline.iter().map(|p| v(cx + p.0 * 0.5, cy - p.1 * 0.5)).collect();
+                polygon(&pts, 2.0, if on { VERMILION } else { INK });
+            }
+            labels.push((r, cx, name, note));
+        }
+        // Pass 3: card titles (Fink Kai brush face) and notes (rayui body face).
+        for &(r, cx, ref name, _) in &labels {
+            let mut size = 22.0;
+            while size > 14.0 && ctx.fonts.brush_width(name, size) > r.width - 16.0 {
+                size -= 1.0;
+            }
+            ctx.fonts.brush(name, cx, r.y + 140.0, size, INK, Align::Center);
+        }
+        for &(r, cx, _, ref note) in &labels {
+            if !note.is_empty() {
+                ctx.fonts.draw(note, cx, r.y + 163.0, BODY, INK_SOFT, Align::Center);
+            }
         }
         if self.tab == Tab::Mine && n == 1 {
             let y = GRID_Y + CARD_H + CARD_GAP + 50.0;
@@ -327,46 +395,6 @@ impl App {
         ui::hints(ctx, &hints);
     }
 
-    fn draw_card(&self, ctx: &Ctx, r: raylib_sys::Rectangle, index: usize, on: bool) {
-        let lift = if on { 3.0 } else { 0.0 };
-        let r = rect(r.x, r.y - lift, r.width, r.height);
-        panel(r, ROUND_CARD, CARD);
-        if on {
-            rounded_outline(r, ROUND_CARD, 2.5, VERMILION);
-        }
-        let (cx, cy) = (r.x + r.width / 2.0, r.y + 66.0);
-        let (name, note, outline) = match self.tab {
-            Tab::Presets => (
-                ctx.tr(PRESETS[index].name).to_string(),
-                tfill(ctx.lang, T::TermsShort, self.preset_terms(index)),
-                self.thumbs[0].get(index),
-            ),
-            Tab::Mine if index == 0 => {
-                let c = if on { VERMILION } else { INK_SOFT };
-                ring(cx, cy, 34.0, 2.0, fade(c, 0.6));
-                line(cx - 16.0, cy, cx + 16.0, cy, 3.0, c);
-                line(cx, cy - 16.0, cx, cy + 16.0, 3.0, c);
-                (ctx.tr(T::NewDrawing).to_string(), String::new(), None)
-            }
-            Tab::Mine => {
-                let d = &self.store.drawings[index - 1];
-                (d.name.clone(), tfill(ctx.lang, T::TermsShort, d.terms), self.thumbs[1].get(index - 1))
-            }
-        };
-        if let Some(outline) = outline {
-            let pts: Vec<_> = outline.iter().map(|p| v(cx + p.0 * 0.5, cy - p.1 * 0.5)).collect();
-            polygon(&pts, 2.0, if on { VERMILION } else { INK });
-        }
-        let mut size = 22.0;
-        while size > 14.0 && ctx.fonts.brush_width(&name, size) > r.width - 16.0 {
-            size -= 1.0;
-        }
-        ctx.fonts.brush(&name, cx, r.y + 140.0, size, INK, Align::Center);
-        if !note.is_empty() {
-            ctx.fonts.draw(&note, cx, r.y + 163.0, BODY, INK_SOFT, Align::Center);
-        }
-    }
-
     fn draw_share(&self, ctx: &Ctx, code: Option<&QrCode>) {
         let card = ui::modal(580.0, 350.0);
         let side = 300.0;
@@ -375,14 +403,11 @@ impl App {
         if let Some(code) = code {
             let size = code.size();
             let m = (side / (size + 8) as f32).floor().max(1.0);
-            let off = (side - m * size as f32) / 2.0;
-            for y in 0..size {
-                for x in 0..size {
-                    if code.get_module(x, y) {
-                        fill(rect(qx + off + x as f32 * m, qy + off + y as f32 * m, m, m), INK);
-                    }
-                }
-            }
+            let span = m * size as f32;
+            let off = (side - span) / 2.0;
+            let mut cached = self.qr_tex.borrow_mut();
+            let tex = cached.get_or_insert_with(|| QrTexture::new(size, |x, y| code.get_module(x, y)));
+            tex.draw(rect(qx + off, qy + off, span, span));
         }
         let tx = qx + side + 20.0;
         let tw = card.x + card.width - tx - 18.0;
