@@ -4,7 +4,8 @@
 //!
 //! Environment:
 //! - `GIZLET_LANG=en`: English (Simplified Chinese otherwise).
-//! - `GIZLET_SWAP_AB=1`: swap the A and B buttons.
+//! - `GIZLET_INPUT_CONFIG`: path to a Gizlet input mapping JSON file.
+//! - `GIZLET_SWAP_AB=1`: swap the A and B buttons when no mapping file is set.
 //! - `GIZLET_SAVE_DIR`: where drawings are kept (`./save` otherwise).
 //! - `FINK_WINDOW=WxH`: the desktop window size (default 1280x960).
 //! - `FINK_CAPTURE=FILE.png` with `FINK_SCENE` (see `capture::SCENES`): set
@@ -16,8 +17,6 @@
 
 mod app;
 mod capture;
-#[cfg(all(target_os = "linux", feature = "gizlet-os"))]
-mod evdev;
 mod fourier;
 mod gfx;
 mod i18n;
