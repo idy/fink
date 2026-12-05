@@ -37,17 +37,19 @@ turning circles can draw a cat.
 | D-pad | Arrows, WASD | Choose; change the number of terms (left/right); scroll the formula (up/down); nudge the pen while drawing |
 | Left stick | | Draw |
 | A | Space, Enter, K | Open; pen down and finish; pause or play |
-| B | Backspace, Esc, J | Back, discard the stroke, or erase a letter |
+| B | Backspace, J | Back, discard the stroke, or erase a letter |
 | X | I | Show the original outline; delete a drawing |
 | Y | U | Share as a QR code |
 | L / R | Q / E | Switch tabs; slower / faster |
-| Select | Tab | Show or hide the formula |
+| Select | O | Show or hide the formula |
 | Start | P | Finish naming a drawing |
 | FN | | Back to the Gizlet Launcher |
 
-On a desktop the mouse also draws. A and B follow the Launcher's swap setting
-(`GIZLET_SWAP_AB`). The app speaks Simplified Chinese, or English when
-`GIZLET_LANG` starts with `en`.
+On a desktop the mouse also draws. Controls follow the player's Gizlet mapping
+(`GIZLET_INPUT_CONFIG`, with Escape, Tab, F1–F12 and modifiers reserved for the
+system) or the defaults above; when no mapping file is set, A and B follow the
+handheld Launcher's swap setting (`GIZLET_SWAP_AB`). The app speaks Simplified
+Chinese, or English when `GIZLET_LANG` starts with `en`.
 
 Drawings are saved as `drawings/sketch-NNNN.fink` under `GIZLET_SAVE_DIR`
 (`./save` on a desktop run), and each silhouette's term count in
@@ -66,7 +68,7 @@ against `web/fixture.txt`.
 Gizlet OS handhelds (R36S, 640×480), Windows x64, and macOS on Apple silicon
 and Intel. The app draws a 640×480 canvas and scales it to any window.
 
-Interface text, button labels, numbers and formulas use rayui v0.1.1.
+Interface text, button labels, numbers and formulas use rayui v0.4.1.
 On Gizlet OS it reads Gizlet Sans from `GIZLET_FONT_DIR`. On desktops and
 older Runtimes it uses rayui's bundled fonts when the Runtime pair is
 unavailable. Work names and handwritten headings use Fink Kai in both languages.
@@ -135,7 +137,7 @@ subset.
 | `src/capture.rs` | Screenshot scenes, Store cover and icon |
 | `src/i18n.rs` | Every string in Chinese and English |
 | `src/text.rs`, `src/gfx.rs`, `src/ui.rs` | Fonts, drawing kit and shared widgets |
-| `src/input.rs`, `src/evdev.rs` | Keyboard, mouse, gamepad and handheld buttons |
+| `src/input.rs` | Keyboard, mouse, gamepad and handheld controls via `gizlet-device-input` |
 | `web/` | The share page at idy.github.io/fink |
 | `gizlet.toml`, `store/` | Store metadata and listing pages |
 | `scripts/package.sh`, `scripts/pack.py` | Package builds |

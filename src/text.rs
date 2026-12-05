@@ -206,6 +206,17 @@ mod tests {
     }
 
     #[test]
+    fn ui_fonts_preseed_every_known_label_without_atlas_rebuild() {
+        let mut fonts = UiFonts::new(labels());
+        for text in labels() {
+            assert!(!fonts.ensure(text), "unseeded text would rebuild atlas: {text}");
+        }
+        for sample in ["z(t) = Σ", "i(kt − φ)", "· ×"] {
+            assert!(!fonts.ensure(sample), "unseeded formula text would rebuild atlas: {sample}");
+        }
+    }
+
+    #[test]
     fn chinese_wraps_by_character_and_keeps_punctuation_attached() {
         let lines = wrap("一二三四，五六", 4.0, |line| line.chars().count() as f32);
         assert_eq!(lines, vec!["一二三", "四，五六"]);

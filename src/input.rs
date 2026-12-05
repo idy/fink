@@ -1,106 +1,20 @@
-//! Buttons from the keyboard, raylib's gamepads and, on Gizlet OS, the
-//! handheld's own evdev devices, merged into one pad each frame and turned
-//! into the presses the screens read. Adapted from The Little Prince
-//! (MIT, see `third_party/little-prince-LICENSE.txt`).
+//! Buttons from `gizlet-device-input`: the keyboard, raylib's gamepads and, on
+//! Gizlet OS, the handheld's own evdev devices, resolved through the player's
+//! mapping (`GIZLET_INPUT_CONFIG`), the defaults and Gizlet OS's A/B setting
+//! (`GIZLET_SWAP_AB`), and turned into the presses the screens read.
 //!
-//! Keyboard: arrows or WASD move; Space, Enter or K is A; Backspace, Esc or J
-//! is B; I is X; U is Y; Q is L; E is R; P is Start; Tab is Select. The left
+//! Default keyboard: arrows or WASD move; Space, Enter or K is A; Backspace or
+//! J is B; I is X; U is Y; Q is L; E is R; O is Select; P is Start. The left
 //! stick steps menus like the D-pad and also reaches the drawing pen as an
 //! analog `stick`.
 
-use raylib_sys::{self as ffi, GamepadAxis as Axis, GamepadButton as G, KeyboardKey as K};
-
-/// A physical button. Face buttons are named by position, Nintendo style:
-/// A right, B bottom, X top, Y left.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(all(target_os = "linux", feature = "gizlet-os")), allow(dead_code))]
-pub enum Button {
-    Up,
-    Down,
-    Left,
-    Right,
-    A,
-    B,
-    X,
-    Y,
-    L1,
-    R1,
-    L2,
-    R2,
-    Select,
-    Start,
-    Home,
-    L3,
-    R3,
-    VolumeUp,
-    VolumeDown,
-    Power,
-}
-
-pub const BUTTONS: usize = 20;
-
-/// The physical state of the controls this frame.
-#[derive(Clone, Default)]
-pub struct RawPad {
-    pub buttons: [bool; BUTTONS],
-    /// Left X/Y and right X/Y in -1..1, then the left and right triggers in 0..1.
-    pub axes: [f32; 6],
-}
-
-impl RawPad {
-    pub fn set(&mut self, b: Button) {
-        self.buttons[b as usize] = true;
-    }
-
-    /// Keeps the strongest deflection reported for this axis.
-    pub fn merge_axis(&mut self, slot: usize, value: f32) {
-        let axis = &mut self.axes[slot];
-        if value.abs() > axis.abs() {
-            *axis = value;
-        }
-    }
-}
-
-const KEYS: [(K, Button); 21] = [
-    (K::KEY_UP, Button::Up),
-    (K::KEY_W, Button::Up),
-    (K::KEY_DOWN, Button::Down),
-    (K::KEY_S, Button::Down),
-    (K::KEY_LEFT, Button::Left),
-    (K::KEY_A, Button::Left),
-    (K::KEY_RIGHT, Button::Right),
-    (K::KEY_D, Button::Right),
-    (K::KEY_SPACE, Button::A),
-    (K::KEY_ENTER, Button::A),
-    (K::KEY_K, Button::A),
-    (K::KEY_BACKSPACE, Button::B),
-    (K::KEY_ESCAPE, Button::B),
-    (K::KEY_J, Button::B),
-    (K::KEY_I, Button::X),
-    (K::KEY_U, Button::Y),
-    (K::KEY_P, Button::Start),
-    (K::KEY_TAB, Button::Select),
-    (K::KEY_E, Button::R1),
-    (K::KEY_L, Button::R1),
-    (K::KEY_Q, Button::L1),
-];
-
-const PAD: [(G, Button); 12] = [
-    (G::GAMEPAD_BUTTON_LEFT_FACE_UP, Button::Up),
-    (G::GAMEPAD_BUTTON_LEFT_FACE_DOWN, Button::Down),
-    (G::GAMEPAD_BUTTON_LEFT_FACE_LEFT, Button::Left),
-    (G::GAMEPAD_BUTTON_LEFT_FACE_RIGHT, Button::Right),
-    (G::GAMEPAD_BUTTON_RIGHT_FACE_RIGHT, Button::A),
-    (G::GAMEPAD_BUTTON_RIGHT_FACE_DOWN, Button::B),
-    (G::GAMEPAD_BUTTON_RIGHT_FACE_UP, Button::X),
-    (G::GAMEPAD_BUTTON_RIGHT_FACE_LEFT, Button::Y),
-    (G::GAMEPAD_BUTTON_LEFT_TRIGGER_1, Button::L1),
-    (G::GAMEPAD_BUTTON_RIGHT_TRIGGER_1, Button::R1),
-    (G::GAMEPAD_BUTTON_MIDDLE_LEFT, Button::Select),
-    (G::GAMEPAD_BUTTON_MIDDLE_RIGHT, Button::Start),
-];
+use gizlet_device_input::{self as device, Button, Frame, InputConfig, BUTTONS};
 
 const DIRS: [Button; 4] = [Button::Up, Button::Down, Button::Left, Button::Right];
+
+/// The left stick also steps menus past this deflection, and never inside
+/// the configured dead zone.
+const STEER: f32 = 0.6;
 
 /// Menu auto-repeat for one direction: how long it has now been held, and
 /// whether it repeats this frame. It repeats only while still held, first
@@ -146,118 +60,99 @@ pub struct Input {
     pub any: bool,
 }
 
-/// The stick's dead zone, as a fraction of full deflection.
-const DEAD: f32 = 0.18;
-
-fn dead_zone(x: f32, y: f32) -> (f32, f32) {
-    let m = x.hypot(y);
-    if m <= DEAD {
-        return (0.0, 0.0);
-    }
-    let k = ((m - DEAD) / (1.0 - DEAD)).min(1.0) / m;
-    (x * k, y * k)
-}
-
 pub struct Controls {
+    input: device::Input,
     cur: [bool; BUTTONS],
     prev: [bool; BUTTONS],
+    /// Buttons pressed since the previous poll, including taps released before it.
+    taps: [bool; BUTTONS],
     held: [f32; 4],
     repeat: [bool; 4],
     dpad: [bool; 4],
     dpad_prev: [bool; 4],
     stick: (f32, f32),
-    swap_ab: bool,
-    #[cfg(all(target_os = "linux", feature = "gizlet-os"))]
-    evdev: crate::evdev::Evdev,
+}
+
+impl Default for Controls {
+    fn default() -> Controls {
+        Controls::new()
+    }
 }
 
 impl Controls {
     pub fn new() -> Controls {
+        Controls::with_config(InputConfig::load())
+    }
+
+    pub fn with_config(config: InputConfig) -> Controls {
         Controls {
+            input: device::Input::new(config),
             cur: [false; BUTTONS],
             prev: [false; BUTTONS],
+            taps: [false; BUTTONS],
             held: [0.0; 4],
             repeat: [false; 4],
             dpad: [false; 4],
             dpad_prev: [false; 4],
             stick: (0.0, 0.0),
-            swap_ab: std::env::var("GIZLET_SWAP_AB").is_ok_and(|v| v == "1"),
-            #[cfg(all(target_os = "linux", feature = "gizlet-os"))]
-            evdev: crate::evdev::Evdev::default(),
         }
     }
 
+    /// Whether the controllers' A and B buttons are swapped (as Gizlet OS's
+    /// `GIZLET_SWAP_AB=1` applies when no `GIZLET_INPUT_CONFIG` file is used),
+    /// so button badges follow the physical face letters.
     pub fn swap_ab(&self) -> bool {
-        self.swap_ab
-    }
-
-    #[cfg_attr(not(all(target_os = "linux", feature = "gizlet-os")), allow(unused_variables))]
-    pub fn poll(&mut self, dt: f32, time: f64) {
-        let mut pad = RawPad::default();
-        unsafe {
-            for (k, b) in KEYS {
-                if ffi::IsKeyDown(k as i32) {
-                    pad.set(b);
-                }
-            }
+        if self.input.config.from_file {
+            return false;
         }
-        #[cfg(all(target_os = "linux", feature = "gizlet-os"))]
-        let handheld = {
-            self.evdev.poll(time);
-            self.evdev.state(&mut pad)
+        let (Some(east), Some(south)) = (device::position_index("east"), device::position_index("south")) else {
+            return false;
         };
-        #[cfg(not(all(target_os = "linux", feature = "gizlet-os")))]
-        let handheld = false;
-        if !handheld {
-            unsafe {
-                for g in 0..4 {
-                    if !ffi::IsGamepadAvailable(g) {
-                        continue;
-                    }
-                    for (gb, b) in PAD {
-                        if ffi::IsGamepadButtonDown(g, gb as i32) {
-                            pad.set(b);
-                        }
-                    }
-                    pad.merge_axis(0, ffi::GetGamepadAxisMovement(g, Axis::GAMEPAD_AXIS_LEFT_X as i32));
-                    pad.merge_axis(1, ffi::GetGamepadAxisMovement(g, Axis::GAMEPAD_AXIS_LEFT_Y as i32));
-                }
-            }
-        }
-        if self.swap_ab {
-            pad.buttons.swap(Button::A as usize, Button::B as usize);
-        }
-        self.apply(pad, dt);
+        let a = &self.input.config.gamepad[Button::A as usize];
+        let b = &self.input.config.gamepad[Button::B as usize];
+        a.contains(&south) && !a.contains(&east) && b.contains(&east) && !b.contains(&south)
     }
 
-    fn apply(&mut self, mut pad: RawPad, dt: f32) {
+    pub fn poll(&mut self, dt: f32, time: f64) {
+        let frame = self.input.read(time, false);
+        self.apply(&frame, dt);
+    }
+
+    fn apply(&mut self, frame: &Frame, dt: f32) {
         self.dpad_prev = self.dpad;
         for (i, d) in DIRS.iter().enumerate() {
-            self.dpad[i] = pad.buttons[*d as usize];
+            self.dpad[i] = frame.mapped.down(*d);
         }
-        let (x, y) = (pad.axes[0], pad.axes[1]);
-        self.stick = dead_zone(x, y);
-        if y < -0.6 {
-            pad.set(Button::Up);
+        self.stick = frame.mapped.sticks[0];
+        let mut buttons = frame.mapped.buttons;
+        let steer = STEER.max(self.input.config.deadzone[0]);
+        let (x, y) = frame.mapped.raw[0];
+        if y < -steer {
+            buttons[Button::Up as usize] = true;
         }
-        if y > 0.6 {
-            pad.set(Button::Down);
+        if y > steer {
+            buttons[Button::Down as usize] = true;
         }
-        if x < -0.6 {
-            pad.set(Button::Left);
+        if x < -steer {
+            buttons[Button::Left as usize] = true;
         }
-        if x > 0.6 {
-            pad.set(Button::Right);
+        if x > steer {
+            buttons[Button::Right as usize] = true;
         }
         self.prev = self.cur;
-        self.cur = pad.buttons;
+        self.cur = buttons;
+        self.taps = frame.presses;
         for (i, d) in DIRS.iter().enumerate() {
-            (self.held[i], self.repeat[i]) = repeat(self.held[i], self.cur[*d as usize], dt);
+            let idx = *d as usize;
+            if self.taps[idx] {
+                self.held[i] = 0.0;
+            }
+            (self.held[i], self.repeat[i]) = repeat(self.held[i], self.cur[idx], dt);
         }
     }
 
     fn pressed(&self, b: Button) -> bool {
-        self.cur[b as usize] && !self.prev[b as usize]
+        (self.cur[b as usize] && !self.prev[b as usize]) || self.taps[b as usize]
     }
 
     fn nav(&self, b: Button) -> bool {
@@ -279,7 +174,7 @@ impl Controls {
             start: self.pressed(Button::Start),
             select: self.pressed(Button::Select),
             stick: self.stick,
-            nudge: std::array::from_fn(|i| self.dpad[i] && !self.dpad_prev[i]),
+            nudge: std::array::from_fn(|i| (self.dpad[i] && !self.dpad_prev[i]) || self.taps[DIRS[i] as usize]),
             dpad: self.dpad,
             pointer: None,
             click: false,
@@ -292,42 +187,113 @@ impl Controls {
 
 #[cfg(test)]
 mod tests {
-    use super::{dead_zone, repeat, Button, Controls, RawPad};
+    use super::{repeat, Controls};
+    use gizlet_device_input::{self as device, Button, Frame, InputConfig, Pad, Raw};
 
-    #[test]
-    fn the_stick_has_a_dead_zone_and_reaches_full_deflection() {
-        assert_eq!(dead_zone(0.1, -0.1), (0.0, 0.0));
-        let (x, y) = dead_zone(1.0, 0.0);
-        assert!((x - 1.0).abs() < 1e-5 && y == 0.0);
-        let (x, _) = dead_zone(0.59, 0.0);
-        assert!((x - 0.5).abs() < 1e-5);
+    fn frame(config: &InputConfig, keys: &[&str], pads: &[Pad]) -> Frame {
+        let mut raw = Raw::default();
+        for key in keys {
+            raw.set_key(key);
+        }
+        raw.pads.extend_from_slice(pads);
+        Frame { mapped: config.resolve(&raw), ..Frame::default() }
     }
 
     #[test]
     fn the_dpad_nudges_once_per_press_but_the_stick_does_not() {
-        let mut c = Controls::new();
-        let mut pad = RawPad::default();
-        pad.set(Button::Left);
-        c.apply(pad.clone(), 0.016);
+        let config = InputConfig::default();
+        let mut c = Controls::with_config(config.clone());
+        let mut pad = Pad::default();
+        pad.buttons[device::position_index("dpad_left").unwrap()] = true;
+        let f = frame(&config, &[], &[pad]);
+        c.apply(&f, 0.016);
         assert_eq!(c.input().nudge, [false, false, true, false]);
-        c.apply(pad, 0.016);
+        c.apply(&f, 0.016);
         assert_eq!(c.input().nudge, [false; 4]);
         assert!(c.input().dpad[2]);
-        let mut pad = RawPad::default();
-        pad.merge_axis(0, 0.9);
-        c.apply(pad, 0.016);
+
+        let mut stick_pad = Pad::default();
+        stick_pad.axes[0] = 0.9;
+        c.apply(&frame(&config, &[], &[stick_pad]), 0.016);
         let i = c.input();
         assert!(i.right && i.nudge == [false; 4] && i.stick.0 > 0.8);
     }
 
     #[test]
-    fn idle_controller_keeps_the_active_stick() {
-        let mut pad = RawPad::default();
-        pad.merge_axis(0, -0.7);
-        pad.merge_axis(0, 0.0);
-        assert_eq!(pad.axes[0], -0.7);
-        pad.merge_axis(0, 0.9);
-        assert_eq!(pad.axes[0], 0.9);
+    fn a_stick_inside_a_large_dead_zone_does_not_steer_or_move_the_pen() {
+        let config = InputConfig::parse(r#"{"version":1,"sticks":{"left":{"deadzone":0.75}}}"#).unwrap();
+        let mut c = Controls::with_config(config.clone());
+        let mut pad = Pad::default();
+        pad.axes[0] = 0.65;
+        c.apply(&frame(&config, &[], &[pad]), 0.016);
+        let i = c.input();
+        assert!(!i.right && i.stick == (0.0, 0.0));
+        pad.axes[0] = 0.85;
+        c.apply(&frame(&config, &[], &[pad]), 0.016);
+        let i = c.input();
+        assert!(i.right && i.stick.0 > 0.0);
+    }
+
+    #[test]
+    fn custom_config_rebinds_keys_and_drops_reserved_keys() {
+        let config =
+            InputConfig::parse(r#"{"version":1,"keyboard":{"a":["KeyA","Escape"],"b":["KeyK"],"select":["Tab"]}}"#)
+                .unwrap();
+        let mut c = Controls::with_config(config.clone());
+        c.apply(&frame(&config, &["KeyK"], &[]), 0.016);
+        assert!(c.input().b && !c.input().a);
+        c.apply(&frame(&config, &["Space", "Escape", "Tab", "ControlLeft", "AltLeft", "MetaLeft"], &[]), 0.016);
+        let i = c.input();
+        assert!(!i.a && !i.b && !i.select);
+        // Select had only a reserved key, so it keeps its default (KeyO).
+        c.apply(&frame(&config, &["KeyO"], &[]), 0.016);
+        assert!(c.input().select);
+    }
+
+    #[test]
+    fn default_keys_use_o_for_select_and_exclude_escape_and_tab() {
+        let config = InputConfig::default();
+        let mut c = Controls::with_config(config.clone());
+        c.apply(&frame(&config, &["Escape", "Tab", "F1", "ShiftLeft"], &[]), 0.016);
+        let i = c.input();
+        assert!(!i.a && !i.b && !i.select && !i.start);
+        c.apply(&frame(&config, &["KeyO", "KeyP"], &[]), 0.016);
+        let i = c.input();
+        assert!(i.select && i.start);
+    }
+
+    #[test]
+    fn swapping_a_and_b_swaps_controllers_and_badge_flag_unless_from_file() {
+        let mut swapped = InputConfig::default();
+        swapped.swap_ab(true);
+        let mut c = Controls::with_config(swapped.clone());
+        assert!(c.swap_ab());
+        let mut east = Pad::default();
+        east.buttons[device::position_index("east").unwrap()] = true;
+        c.apply(&frame(&swapped, &[], &[east]), 0.016);
+        assert!(c.input().b && !c.input().a);
+
+        // A config file decides A and B itself, so swap_ab does not flip it.
+        let mut from_file = InputConfig::parse(r#"{"version":1}"#).unwrap();
+        from_file.swap_ab(true);
+        let mut c = Controls::with_config(from_file.clone());
+        assert!(!c.swap_ab());
+        c.apply(&frame(&from_file, &[], &[east]), 0.016);
+        assert!(c.input().a && !c.input().b);
+    }
+
+    #[test]
+    fn quick_taps_between_polls_press_and_nudge_once() {
+        let mut c = Controls::with_config(InputConfig::default());
+        let mut f = Frame::default();
+        f.presses[Button::A as usize] = true;
+        f.presses[Button::Right as usize] = true;
+        c.apply(&f, 0.016);
+        let i = c.input();
+        assert!(i.a && i.right && i.nudge == [false, false, false, true] && i.dpad == [false; 4]);
+        c.apply(&Frame::default(), 0.016);
+        let i = c.input();
+        assert!(!i.a && !i.right && i.nudge == [false; 4]);
     }
 
     fn run(frames: usize) -> (usize, bool) {

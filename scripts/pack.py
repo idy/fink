@@ -23,9 +23,15 @@ if len(packages) != 1:
 if not (app / package["entry"]).is_file():
     sys.exit(f"{package['entry']} is not in {app}")
 
-metadata = subprocess.check_output(["cargo", "metadata", "--locked", "--offline", "--format-version", "1", "--filter-platform", target])
-rayui = next(Path(dep["manifest_path"]).parent for dep in json.loads(metadata)["packages"] if dep["name"] == "rayui")
+metadata = json.loads(
+    subprocess.check_output(["cargo", "metadata", "--locked", "--offline", "--format-version", "1", "--filter-platform", target])
+)
+rayui = next(Path(dep["manifest_path"]).parent for dep in metadata["packages"] if dep["name"] == "rayui")
+device_input = next(
+    Path(dep["manifest_path"]).parent for dep in metadata["packages"] if dep["name"] == "gizlet-device-input"
+)
 shutil.copyfile(rayui / "LICENSE", app / "licenses/rayui-MIT.txt")
+shutil.copyfile(device_input / "LICENSE", app / "licenses/gizlet-device-input-MIT.txt")
 for notice in ("Inter-OFL.txt", "SpaceGrotesk-OFL.txt", "DroidSansFallback-LICENSE.txt"):
     shutil.copyfile(rayui / "fonts" / notice, app / "licenses" / notice)
 
