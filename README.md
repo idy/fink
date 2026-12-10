@@ -68,7 +68,7 @@ against `web/fixture.txt`.
 Gizlet OS handhelds (R36S, 640×480), Windows x64, and macOS on Apple silicon
 and Intel. The app draws a 640×480 canvas and scales it to any window.
 
-Interface text, button labels, numbers and formulas use rayui v0.4.1.
+Interface text, button labels, numbers and formulas use rayui v0.5.0.
 On Gizlet OS it reads Gizlet Sans from `GIZLET_FONT_DIR`. On desktops and
 older Runtimes it uses rayui's bundled fonts when the Runtime pair is
 unavailable. Work names and handwritten headings use Fink Kai in both languages.

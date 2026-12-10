@@ -114,7 +114,7 @@ impl Controls {
     }
 
     pub fn poll(&mut self, dt: f32, time: f64) {
-        let frame = self.input.read(time, false);
+        let frame = self.input.read(time);
         self.apply(&frame, dt);
     }
 
